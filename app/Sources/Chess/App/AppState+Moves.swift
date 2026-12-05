@@ -34,7 +34,7 @@ extension AppState {
     }
 
     func attempt(from: Int, to: Int, dragged: Bool) {
-        if isPremoveTurn { return queuePremove(from: from, to: to) }
+        if isPremoveTurn { return queuePremove(from: from, to: to, animated: !dragged) }
         guard let position, position.targets(from: from).contains(to) else {
             selected = nil
             return
@@ -97,7 +97,7 @@ extension AppState {
     /// Right-drag from one square to another toggles an arrow; on one square, a mark.
     func annotate(from: Int, to: Int) {
         // A right-click first takes back a queued premove, as on the sites.
-        if premove != nil { return cancelPremove() }
+        if !premoves.isEmpty { return cancelPremove() }
         if from == to {
             if userMarks.contains(from) { userMarks.remove(from) } else { userMarks.insert(from) }
         } else if let i = userArrows.firstIndex(of: UserArrow(from: from, to: to)) {

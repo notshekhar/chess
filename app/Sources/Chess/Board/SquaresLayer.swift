@@ -49,10 +49,11 @@ struct SquaresLayer: View {
         }
     }
 
-    /// A queued premove's two squares, in the sites' warning red.
+    /// Every queued premove's squares, in the sites' warning red.
     @ViewBuilder private var premove: some View {
-        if let queued = state.premove {
-            ForEach([queued.from, queued.to], id: \.self) { index in
+        if state.current == state.match?.tip {
+            let squares = Set(state.premoves.flatMap { [$0.from, $0.to] })
+            ForEach(Array(squares), id: \.self) { index in
                 tint(index, Color(hex: 0xF42A32).opacity(state.theme.isLight(index) ? 0.55 : 0.6))
             }
         }

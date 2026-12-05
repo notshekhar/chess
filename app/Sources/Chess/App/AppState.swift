@@ -71,9 +71,10 @@ final class AppState {
     // Playing a bot.
     var bots: [BotLevel] = []
     var match: Match? {
-        didSet { if match?.isRunning != true { premove = nil } }
+        didSet { if match?.isRunning != true { premoves = [] } }
     }
-    var premove: Premove?
+    /// Your queued premoves, played in order (AppState+Premove).
+    var premoves: [Premove] = []
     var showBotPicker = false
     @ObservationIgnored var engineBeforeMatch = false
     var botChoice = UserDefaults.standard.string(forKey: "botLevel") ?? "club" {
@@ -164,14 +165,17 @@ final class AppState {
 
     // MARK: Navigation
 
-    /// Shows a node. Pieces slide like the site's: 150 ms, eased, a little
-    /// longer for long moves (×0.7 at one square up to ×1.25).
+    /// Pieces slide like the site's: 150 ms, eased, a little longer for long
+    /// moves (×0.7 at one square up to ×1.25).
+    static func slide(longest: Int) -> Animation {
+        Animation.timingCurve(0.33, 1, 0.68, 1, duration: 0.15 * min(1.25, 0.7 + 0.1 * Double(longest)))
+    }
+
+    /// Shows a node, with your queued premoves drawn on it at the game's last move.
     func go(to id: Int, animated: Bool = true) {
         guard tree.nodes[id] != nil else { return }
         var next = tracker
-        let longest = next.update(to: placement(of: tree[id].fen))
-        let factor = min(1.25, 0.7 + 0.1 * Double(longest))
-        let slide = Animation.timingCurve(0.33, 1, 0.68, 1, duration: 0.15 * factor)
+        let slide = Self.slide(longest: next.update(to: shownPlacement(at: id)))
         // Only the pieces ride the slide; everything else changes in place and
         // animates on its own terms, so stepping never reflows the window.
         // A celebrated move flies on its own timeline instead of sliding.

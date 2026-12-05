@@ -11,44 +11,25 @@ struct Premove: Equatable {
         Square.name(from) + Square.name(to) + (promoting ? "q" : "")
     }
 
-    /// Squares a piece could reach once the opponent has moved, so the
-    /// board's pieces don't block anything: every square on its lines, a
-    /// pawn's pushes and both captures, castling from the king's home square.
-    /// Only squares your own pieces hold are left out.
-    static func reach(from square: Int, on board: [Int: String]) -> [Int] {
-        guard let code = board[square], let kind = code.last else { return [] }
-        let white = code.hasPrefix("w")
-        let file = square % 8, rank = square / 8
-        var out: [Int] = []
-        func add(_ df: Int, _ dr: Int) {
-            let f = file + df, r = rank + dr
-            guard (0..<8).contains(f), (0..<8).contains(r) else { return }
-            out.append(r * 8 + f)
+    /// A board with premoves made on it, in order: a king's two-square step
+    /// brings its rook, a pawn reaching the last rank becomes a queen. A
+    /// premove whose piece is gone (the bot took it) is skipped.
+    static func apply(_ premoves: [Premove], to board: [Int: String], white: Bool) -> [Int: String] {
+        var board = board
+        for move in premoves {
+            guard let code = board[move.from], code.hasPrefix(white ? "w" : "b") else { continue }
+            board[move.from] = nil
+            let lastRank = move.to / 8 == 0 || move.to / 8 == 7
+            board[move.to] = code.last == "P" && lastRank ? String(code.prefix(1)) + "Q" : code
+            if code.last == "K", abs(move.to % 8 - move.from % 8) == 2 {
+                let rank = move.from / 8 * 8, kingside = move.to % 8 == 6
+                let rookFrom = rank + (kingside ? 7 : 0), rookTo = rank + (kingside ? 5 : 3)
+                if let rook = board[rookFrom] {
+                    board[rookFrom] = nil
+                    board[rookTo] = rook
+                }
+            }
         }
-        func ray(_ df: Int, _ dr: Int) {
-            for step in 1..<8 { add(df * step, dr * step) }
-        }
-        switch kind {
-        case "N":
-            for (df, dr) in [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)] { add(df, dr) }
-        case "B":
-            for (df, dr) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] { ray(df, dr) }
-        case "R":
-            for (df, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] { ray(df, dr) }
-        case "Q":
-            for (df, dr) in [(1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1)] { ray(df, dr) }
-        case "K":
-            for (df, dr) in [(1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1)] { add(df, dr) }
-            if file == 4, rank == (white ? 0 : 7) { add(2, 0); add(-2, 0) }
-        case "P":
-            let forward = white ? 1 : -1
-            add(0, forward)
-            if rank == (white ? 1 : 6) { add(0, 2 * forward) }
-            add(1, forward)
-            add(-1, forward)
-        default:
-            break
-        }
-        return out.filter { board[$0]?.hasPrefix(white ? "w" : "b") != true }
+        return board
     }
 }

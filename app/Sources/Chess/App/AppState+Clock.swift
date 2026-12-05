@@ -30,10 +30,12 @@ extension AppState {
 
     /// What a side's clock should read at the shown move.
     func clockReading(white: Bool, now: Date) -> ClockReading {
-        // A bot game's clocks are exact at its last move, running or finished (a flag shows 0:00).
-        if let match, current == match.tip {
+        // A running bot game shows its live clocks even while you look back
+        // (the move list shows where you are); a finished one, at its last
+        // move, shows how it ended (a flag shows 0:00).
+        if let match, match.isRunning || current == match.tip {
             var left = match.timeLeft(white: white)
-            if match.isRunning, position?.whiteToMove == white { left -= now.timeIntervalSince(match.turnStarted) }
+            if match.isRunning, tree.whiteToMove(match.tip) == white { left -= now.timeIntervalSince(match.turnStarted) }
             return ClockReading(seconds: max(0, left), countsDown: true)
         }
         if let seconds = clock(white: white) {
@@ -50,11 +52,19 @@ extension AppState {
     }
 
     /// The side to move's clock runs at the tip of a line you're playing:
-    /// a fresh board, or right after a move made here.
+    /// a fresh board, or right after a move made here. A running bot game's
+    /// clock always runs.
     var isTiming: Bool {
-        if let match, match.isRunning { return current == match.tip }
+        if let match, match.isRunning { return true }
         guard node.children.isEmpty, clock(white: true) == nil, clock(white: false) == nil else { return false }
         return current == GameTree.root || thinkTimes[current] != nil
+    }
+
+    /// Whether a side's clock is lit as the one running: in a running bot
+    /// game the side to move in the game, else the side to move on the board.
+    func clockIsLit(white: Bool) -> Bool {
+        if let match, match.isRunning { return tree.whiteToMove(match.tip) == white }
+        return position?.whiteToMove == white && position?.isOver != true
     }
 
     private var hasGameClocks: Bool {

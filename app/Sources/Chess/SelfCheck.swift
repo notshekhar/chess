@@ -8,7 +8,8 @@ enum SelfCheck {
 
     static func run() -> Int32 {
         placementReadsFEN()
-        premoveReach()
+        premovesFollowLichess()
+        premovesChain()
         timeControlsRead()
         trackerSlidesAndCaptures()
         trackerCastles()
@@ -16,6 +17,7 @@ enum SelfCheck {
         moveRowsSplitAtVariations()
         scoresRead()
         newTreeResetsCurrent()
+        lookingBackKeepsTheGameLive()
         capturesCount()
         soundsFollowTheSite()
         flightsFollowTheSite()
@@ -23,11 +25,12 @@ enum SelfCheck {
         puzzlesKeepScore()
         appearanceSetsWork()
         finishedSearchesAreReused()
+        goingDeeperKeepsTheLines()
         print(failures == 0 ? "selfcheck: ok" : "selfcheck: \(failures) failed")
         return failures == 0 ? 0 : 1
     }
 
-    private static func check(_ ok: Bool, _ what: String) {
+    static func check(_ ok: Bool, _ what: String) {
         if !ok {
             failures += 1
             print("FAIL \(what)")
@@ -45,15 +48,52 @@ enum SelfCheck {
         check(daily.base == nil, "a daily game has no clock")
     }
 
-    static func premoveReach() {
-        let board = placement(of: AppState.startFen)
-        let knight = Set(Premove.reach(from: Square.index("g1"), on: board))
-        check(knight == Set(["f3", "h3"].map(Square.index)), "a knight premoves to its jumps, not onto its own pieces")
-        let pawn = Set(Premove.reach(from: Square.index("e2"), on: board))
-        check(pawn == Set(["e3", "e4", "d3", "f3"].map(Square.index)), "a pawn premoves forward and to both captures")
-        let rook = Premove.reach(from: Square.index("a8"), on: [Square.index("a8"): "bR", Square.index("a1"): "wR"])
-        check(rook.contains(Square.index("a1")) && rook.count == 14, "a premove slides through pieces that may move")
-        check(Premove(from: Square.index("e7"), to: Square.index("e8")).uci(promoting: true) == "e7e8q", "a premove promotes to a queen")
+    /// Premoves queue up: each is made on the board the last one left, so a
+    /// premoved piece can be premoved again, and castling brings the rook.
+    static func premovesChain() {
+        let start = placement(of: AppState.startFen)
+        let sq = Square.index
+        let pushed = Premove.apply([Premove(from: sq("e2"), to: sq("e4")), Premove(from: sq("e4"), to: sq("e5"))], to: start, white: true)
+        check(pushed[sq("e5")] == "wP" && pushed[sq("e2")] == nil && pushed[sq("e4")] == nil, "a premoved pawn premoves on")
+        var open = start
+        for name in ["f1", "g1"] { open[sq(name)] = nil }
+        let castled = Premove.apply([Premove(from: sq("e1"), to: sq("g1"))], to: open, white: true)
+        check(castled[sq("g1")] == "wK" && castled[sq("f1")] == "wR" && castled[sq("h1")] == nil, "a premoved castle brings the rook")
+
+        let state = AppState.shared
+        state.tree = GameTree(startFen: AppState.startFen)
+        let fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        let e4 = state.tree.add(ply("e2e4", fen), after: GameTree.root)
+        state.positions[fen] = PositionInfo(fen: fen, turn: "b", legal: [], check: false, status: "", threat: nil)
+        var match = Match(bot: BotLevel(id: "b", name: "Bot", rating: 1000, blurb: ""), youPlayWhite: true,
+                          clock: MatchClock(minutes: 1, increment: 0), colourChoice: .white)
+        match.tip = e4
+        state.match = match
+        state.current = e4
+        state.tracker.update(to: placement(of: fen))
+        state.attempt(from: sq("g1"), to: sq("f3"), dragged: true)
+        check(state.canPremove(sq("f3")) && !state.canPremove(sq("g1")), "the premoved knight can be picked up where it went")
+        state.attempt(from: sq("f3"), to: sq("g5"), dragged: true)
+        check(state.premoves.count == 2 && state.tracker.pieces.contains { $0.square == sq("g5") && $0.code == "wN" },
+              "a follow-up premove queues and is drawn: \(state.premoves)")
+        state.cancelPremove()
+        check(state.premoves.isEmpty && state.tracker.pieces.contains { $0.square == sq("g1") }, "cancelling puts the pieces back")
+        state.match = nil
+        state.positions[fen] = nil
+        state.tree = GameTree(startFen: AppState.startFen)
+    }
+
+    /// Go deeper restarts Stockfish at depth 1: the depth-18 lines stay on
+    /// screen until the new search is deeper, then it takes over.
+    static func goingDeeperKeepsTheLines() {
+        let line = LiveLine(rank: 1, cp: 30, mate: 0, pv: ["e2e4"], san: ["e4"])
+        func at(_ depth: Int, done: Bool = false, fen: String = "start") -> Analysis {
+            Analysis(fen: fen, depth: depth, nodes: 0, nps: 0, done: done, lines: [line, line, line])
+        }
+        let shown = at(18, done: true)
+        check(LiveState.holds(shown, against: at(3)) && LiveState.holds(shown, against: at(17)), "a restarted search doesn't replace deeper lines")
+        check(!LiveState.holds(shown, against: at(19)) && !LiveState.holds(shown, against: at(3, fen: "other")),
+              "a deeper search, or another position, takes over")
     }
 
     static func placementReadsFEN() {
@@ -101,6 +141,27 @@ enum SelfCheck {
         _ = tree.add(ply("g1f3", "d"), after: e5)
         let rows = MoveRow.build(tree).map(\.id)
         check(rows == ["p1-\(e4)-\(e5)", "v\(c5)", "p2-\(e5 + 2)--1"], "rows: \(rows)")
+    }
+
+    /// Looking at an earlier move in a running bot game: the clocks stay live
+    /// and the turn is still the game's, not the shown position's.
+    static func lookingBackKeepsTheGameLive() {
+        let state = AppState.shared
+        state.tree = GameTree(startFen: AppState.startFen)
+        let e4 = state.tree.add(ply("e2e4", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"), after: GameTree.root)
+        let e5 = state.tree.add(ply("e7e5", "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"), after: e4)
+        var match = Match(bot: BotLevel(id: "b", name: "Bot", rating: 1000, blurb: ""), youPlayWhite: false,
+                          clock: MatchClock(minutes: 1, increment: 0), colourChoice: .black)
+        match.tip = e5
+        match.whiteLeft = 50
+        match.turnStarted = Date().addingTimeInterval(-10)
+        state.match = match
+        state.current = e4
+        let white = state.clockReading(white: true, now: Date())
+        check(abs(white.seconds - 40) < 0.5 && state.isTiming, "the bot's clock keeps running while you look back: \(white.seconds)")
+        check(state.clockIsLit(white: true) && !state.clockIsLit(white: false) && !state.yourTurn, "the turn is the game's, not the shown move's")
+        state.match = nil
+        state.tree = GameTree(startFen: AppState.startFen)
     }
 
     /// The crash on New after playing a move: the player bar read a node the new tree didn't have.

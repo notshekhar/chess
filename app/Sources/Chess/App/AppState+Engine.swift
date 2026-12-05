@@ -25,6 +25,14 @@ struct LiveState {
         return done.lines.count >= min(lines, legalMoves ?? lines)
     }
 
+    /// Whether the lines on screen stay up over a new update: a new search
+    /// (Go deeper, or coming back to a position) restarts at depth 1, since
+    /// Stockfish can't extend a search, so the deeper lines stay until it passes them.
+    static func holds(_ shown: Analysis?, against update: Analysis) -> Bool {
+        guard let shown, shown.fen == update.fen else { return false }
+        return shown.depth > update.depth && shown.lines.count >= update.lines.count
+    }
+
     /// Keeps the better of two searches of one position: finished beats
     /// unfinished, then deeper, then more lines.
     mutating func keep(_ a: Analysis) {
@@ -139,7 +147,7 @@ extension AppState {
 
     func received(_ analysis: Analysis) {
         live.keep(analysis)
-        guard analysis.fen == fen else { return }
+        guard analysis.fen == fen, !LiveState.holds(live.analysis, against: analysis) else { return }
         live.analysis = analysis
     }
 }

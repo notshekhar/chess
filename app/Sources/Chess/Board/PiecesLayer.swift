@@ -23,7 +23,8 @@ struct PiecesLayer: View {
                         .transition(.opacity)
                 }
             }
-            if let drag, drag.moved, let code = placement(of: state.fen)[drag.from] {
+            // From the drawn pieces, so a premoved piece can be dragged on again.
+            if let drag, drag.moved, let code = state.tracker.pieces.first(where: { $0.square == drag.from })?.code {
                 PieceImage(code: code)
                     .frame(width: sq * 1.08, height: sq * 1.08)
                     .shadow(color: .black.opacity(0.35), radius: sq * 0.08, y: sq * 0.06)

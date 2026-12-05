@@ -53,7 +53,9 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   (3200), each with its rating; a clock (1+0 to 30+0, with increments such as 10+15) and
   your colour. The game runs on real clocks: the bot takes a random think
   time per move (quick in the opening, now and then a long think) and never
-  looks at its own clock, so it can lose on time, and so can you. From 1400
+  looks at its own clock, so it can lose on time, and so can you. Arrow back
+  through the game any time: the clocks keep running, the card still says
+  whose move it is, and the bot's move brings the board back to the game. From 1400
   up the bots are Stockfish's own UCI_Elo; below that they sample Stockfish's
   top moves at low depth with a chance of a random move (ratings estimated).
   The live engine is switched off while you play and back on after (turn
@@ -69,10 +71,14 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   green, red or grey dot), updated with its review once that finishes;
   click one to reopen it reviewed. Bot games live in the same table as
   saves (`games.kind = 'bot'`).
-  **Premoves**: while the bot thinks, move one of your pieces anywhere it
-  could go (its squares turn red); it's played the instant the bot moves if
-  it's legal then, otherwise dropped. Esc, a right-click or a click on an
-  empty square takes it back.
+  **Premoves**, as on chess.com: while the bot thinks, move your pieces
+  ahead, as many moves as you like, each only to a square one bot move
+  could make it legal on (lichess.org's rule: not through two pieces or your
+  own, not onto your own piece unless the bot can take it first; ported
+  with lichess's own test positions). Each piece is drawn where it goes (its
+  squares turn red), so you can premove it on again. They're played in
+  order, one each time the bot moves; the first that isn't legal then drops
+  the rest. Esc, a right-click or a click on an empty square takes them all back.
 - **Puzzles** (**⇧⌘P** or **⌘3**): 6,240 Lichess puzzles (CC0) built into
   the engine, 240 in every 100 points of rating from 400 to 2999. You get
   one near your puzzle rating (Elo against the puzzle's, starting at 1500,
@@ -158,7 +164,7 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   promotion › castle › capture › move), a run-up and landing for brilliant
   moves, game start on load, and a warning when a clock drops to 20 s.
 - **Eval bar** beside the board, from the live engine (or the review).
-- **Stockfish card**: eval, depth (stops at 18, **Go deeper** takes it to 20), 1–5
+- **Stockfish card**: eval, depth (stops at 18, **Go deeper** takes it to 20, keeping the depth-18 lines up while Stockfish, which can only restart a search, climbs back past them), 1–5
   lines, on/off.
 - **Game card** (loaded games): who won and how, the eval graph with notable
   moves marked, and each side's accuracy and tally (!! ! 👍 👎 ? ??).

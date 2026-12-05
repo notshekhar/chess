@@ -67,6 +67,11 @@ struct GameTree {
         (nodes[id]!.depth % 2 == 1) == whiteStarts
     }
 
+    /// Whether White is to move after node `id`, from its FEN.
+    func whiteToMove(_ id: Int) -> Bool {
+        nodes[id]!.fen.split(separator: " ").dropFirst().first == "w"
+    }
+
     /// "12." for White's twelfth move, "12…" for Black's.
     func moveNumber(_ id: Int) -> Int {
         let depth = nodes[id]!.depth + (whiteStarts ? 0 : 1)

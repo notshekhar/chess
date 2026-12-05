@@ -14,7 +14,10 @@ import SwiftUI
 /// live). CHESS_SHOT_PUZZLES opens puzzles; CHESS_SHOT_PUZZLE_SOLVE=n then
 /// plays the next n solution moves. CHESS_SHOT_QUICK=path also draws the
 /// menu bar's board to that file; CHESS_SHOT_ENDING=win|draw plays a bot
-/// game's won or drawn ending before the settle time; CHESS_SHOT_APPEARANCE=list|edit|custom
+/// game's won or drawn ending before the settle time; CHESS_SHOT_REPLY=uci (with
+/// CHESS_SHOT_MATCH) plays that reply, then CHESS_SHOT_LOOK_BACK steps back to the
+/// start or CHESS_SHOT_PREMOVES=uci,uci queues premoves while the bot thinks; CHESS_SHOT_DEEPER presses Go deeper once the search is done;
+/// CHESS_SHOT_APPEARANCE=list|edit|custom
 /// opens Appearance (custom puts your last board and pieces on the board). For checking the UI from a script.
 @MainActor
 enum WindowShot {
@@ -80,12 +83,24 @@ enum WindowShot {
             }
             // Restored before quitting: the switch is saved in the user's defaults.
             let barBefore = state.evalBarOnly
+            let botBefore = (state.botChoice, state.clockChoice, state.colourChoice)
             if env["CHESS_SHOT_EVALBAR"] != nil { state.setEvalBarOnly(true) }
             if let bot = env["CHESS_SHOT_MATCH"] {
                 state.botChoice = bot
                 state.clockChoice = MatchClock(minutes: 1, increment: 0)
                 state.colourChoice = .black
                 state.startMatch()
+                // Your reply once the bot has opened; then, while it thinks,
+                // back to the start or a run of premoves.
+                if let reply = env["CHESS_SHOT_REPLY"] {
+                    await waitFor { state.match?.tip != GameTree.root && state.matchAllowsMove }
+                    state.play(reply)
+                    await waitFor { state.tree.mainline.count == 2 }
+                    if env["CHESS_SHOT_LOOK_BACK"] != nil { state.first() }
+                    for uci in (env["CHESS_SHOT_PREMOVES"] ?? "").split(separator: ",") {
+                        state.attempt(from: Square.index(String(uci.prefix(2))), to: Square.index(String(uci.suffix(2))), dragged: false)
+                    }
+                }
             }
             // Restored before quitting, like the eval bar: the picks are saved in the user's defaults.
             let looksBefore = (state.theme, state.pieceSet, state.soundSet)
@@ -104,6 +119,10 @@ enum WindowShot {
             case "draw": state.celebrateDraw()
             default: break
             }
+            if env["CHESS_SHOT_DEEPER"] != nil {
+                await waitFor { state.live.analysis?.done == true && state.live.analysis?.fen == state.fen }
+                state.goDeeper()
+            }
             if let square = env["CHESS_SHOT_SELECT"] {
                 try? await Task.sleep(for: .milliseconds(400))
                 state.tap(Square.index(square))
@@ -114,6 +133,7 @@ enum WindowShot {
             let saved = save(to: URL(fileURLWithPath: out))
             FileHandle.standardError.write(Data("chess shot: \(saved ? out : "failed") · engine \(state.engineName ?? state.engineProblem ?? "-") · plies \(state.tree.mainline.count) · reviewed \(state.review.verdicts.count) · stored searches \(state.live.finished.count) · depth \(state.liveDepth.map(String.init) ?? "-") · nodes \(state.live.analysis?.nodes ?? 0)\(matchLine(state)) · following \(state.following != nil)\n".utf8))
             state.evalBarOnly = barBefore
+            (state.botChoice, state.clockChoice, state.colourChoice) = botBefore
             (state.theme, state.pieceSet, state.soundSet) = looksBefore
             NSApp.terminate(nil)
         }
@@ -135,7 +155,9 @@ enum WindowShot {
 
     private static func matchLine(_ state: AppState) -> String {
         guard let match = state.match else { return "" }
-        return " · match \(match.bot.name): \(match.outcome?.summary ?? "playing") after \(state.tree.mainline.count) plies"
+        let looking = state.current == match.tip ? "at the last move" : "looking back"
+        let moves = state.tree.mainline.compactMap { state.tree[$0].ply?.uci }.joined(separator: " ")
+        return " · match \(match.bot.name): \(match.outcome?.summary ?? "playing") after \(moves), \(looking), \(state.premoves.count) premoves"
     }
 
     static func save(to url: URL) -> Bool {

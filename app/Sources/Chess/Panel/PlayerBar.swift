@@ -46,7 +46,7 @@ struct ClockFace: View {
 
     private func face(at now: Date) -> some View {
         let reading = state.clockReading(white: white, now: now)
-        let active = state.position?.whiteToMove == white && state.position?.isOver != true
+        let active = state.clockIsLit(white: white)
         let low = reading.countsDown && reading.seconds < 20
         return HStack(spacing: 6) {
             if active && state.isTiming {

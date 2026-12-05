@@ -52,6 +52,12 @@ extension AppState {
         finish(winnerWhite: !match.youPlayWhite, how: "resignation")
     }
 
+    /// Whether it's your move in the running game, wherever the board is looking.
+    var yourTurn: Bool {
+        guard let match, match.isRunning else { return false }
+        return tree.whiteToMove(match.tip) == match.youPlayWhite
+    }
+
     /// Whether you may move a piece now: always outside a match; in one, only
     /// on your turn, from the game's last move.
     var matchAllowsMove: Bool {
@@ -61,10 +67,11 @@ extension AppState {
 
     /// A move played from the game's last position, by you or the bot: it
     /// stops the mover's clock (adding the increment), stamps the clock on
-    /// the move and hands the turn over.
+    /// the move and hands the turn over. The board comes back to the game for
+    /// it, even if you were looking at an earlier move.
     func commitMatchMove(_ ply: Ply, after parent: Int, animated: Bool = true) {
         guard var match, match.isRunning, parent == match.tip else { return }
-        let moverWhite = tree[parent].fen.split(separator: " ").dropFirst().first == "w"
+        let moverWhite = tree.whiteToMove(parent)
         let spent = Date().timeIntervalSince(match.turnStarted)
         let left = match.timeLeft(white: moverWhite) - spent + Double(match.clock.increment)
         match.setTimeLeft(left, white: moverWhite)
@@ -74,7 +81,7 @@ extension AppState {
         match.turnStarted = Date()
         if moverWhite != match.youPlayWhite { match.botMoves += 1 }
         self.match = match
-        if current == parent { go(to: id, animated: animated) } else { inspect(id) }
+        go(to: id, animated: animated)
         afterMatchMove(id)
     }
 
@@ -123,7 +130,7 @@ extension AppState {
         guard let id = match?.id else { return }
         Task {
             while let match, match.id == id, match.isRunning {
-                let whiteToMove = tree[match.tip].fen.split(separator: " ").dropFirst().first == "w"
+                let whiteToMove = tree.whiteToMove(match.tip)
                 if match.timeLeft(white: whiteToMove) - Date().timeIntervalSince(match.turnStarted) <= 0 {
                     var flagged = match
                     flagged.setTimeLeft(0, white: whiteToMove)

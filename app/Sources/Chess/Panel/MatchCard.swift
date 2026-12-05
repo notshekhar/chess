@@ -26,7 +26,7 @@ struct MatchCard: View {
     @ViewBuilder private var status: some View {
         if let outcome = match.outcome {
             Text(outcome.summary).font(Theme.ui(11.5, .semibold)).foregroundStyle(Theme.accentSoft)
-        } else if state.position?.whiteToMove == match.youPlayWhite {
+        } else if state.yourTurn {
             Text("Your move").font(Theme.ui(11.5)).foregroundStyle(Theme.good)
         } else {
             ThinkingLabel(name: match.bot.name)

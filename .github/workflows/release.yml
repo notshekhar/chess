@@ -1,0 +1,44 @@
+name: release
+run-name: release ${{ github.ref_name }}
+
+# Push a vX.Y.Z tag to publish that version. The tag is the only version
+# number: the build stamps it into Info.plist.
+on:
+    push:
+        tags: ["v*"]
+
+permissions:
+    contents: write
+
+jobs:
+    release:
+        runs-on: macos-15
+        steps:
+            - uses: actions/checkout@v5
+
+            - uses: actions/setup-go@v6
+              with:
+                  go-version-file: go.mod
+
+            - name: Build Chess.app
+              run: VERSION="${GITHUB_REF_NAME#v}" UNIVERSAL=1 scripts/build-app.sh --zip
+
+            - name: Smoke test
+              run: |
+                  # Universal app and engine, signed, stamped with the tag, and the self-check passes.
+                  APP=build/app.noindex/Chess.app
+                  lipo -archs "$APP/Contents/MacOS/Chess" | grep -q "x86_64 arm64"
+                  lipo -archs "$APP/Contents/Resources/chess-engine" | grep -q "x86_64 arm64"
+                  codesign --verify --strict "$APP"
+                  test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "${GITHUB_REF_NAME#v}"
+                  test "$("$APP/Contents/Resources/chess-engine" -version)" != ""
+                  (cd /tmp && "$GITHUB_WORKSPACE/$APP/Contents/MacOS/Chess" --selfcheck)
+
+            - name: Publish
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh release create "$GITHUB_REF_NAME" \
+                      build/Chess-macos.zip build/Chess-macos.zip.sha256 \
+                      --title "Chess $GITHUB_REF_NAME" \
+                      --notes-file <(printf 'Install or upgrade:\n\n```bash\ncurl -fsSL https://raw.githubusercontent.com/notshekhar/chess/main/install.sh | bash\n```\n\nNeeds Stockfish (the installer offers `brew install stockfish`).\n')

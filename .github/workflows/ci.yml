@@ -1,0 +1,48 @@
+name: ci
+
+# Every push to main and every pull request: Go vet and tests (with a real
+# Stockfish), the app's build and self-check, and the bundle still assembling.
+on:
+    push:
+        branches: [main]
+    pull_request:
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    build:
+        runs-on: macos-15
+        steps:
+            - uses: actions/checkout@v5
+
+            - uses: actions/setup-go@v6
+              with:
+                  go-version-file: go.mod
+
+            - uses: actions/cache@v4
+              with:
+                  path: app/.build
+                  key: spm-${{ runner.os }}-${{ hashFiles('app/Package.swift') }}
+                  restore-keys: spm-${{ runner.os }}-
+
+            - name: Stockfish (the engine tests play real positions)
+              run: brew install stockfish
+
+            - name: Go vet and test
+              run: |
+                  go vet ./...
+                  go test ./...
+
+            - name: App build and self-check
+              run: |
+                  cd app
+                  swift build
+                  .build/debug/Chess --selfcheck
+
+            - name: Bundle
+              run: scripts/build-app.sh
+
+            - name: Installer syntax
+              run: bash -n install.sh

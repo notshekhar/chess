@@ -1,0 +1,191 @@
+import SwiftUI
+
+/// Everything the window shows: the game tree and where we are in it, the
+/// board's pieces and marks, the live engine and the review. Split by job
+/// into AppState+Moves, +Engine, +Review and +Import.
+@Observable
+@MainActor
+final class AppState {
+    static let shared = AppState()
+    static let startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+    let client = EngineClient()
+    var engineName: String?
+    var engineProblem: String?
+
+    // The game.
+    /// Replacing the tree (a new game) resets `current` in the same change:
+    /// views must never see a node id the tree doesn't have.
+    var tree = GameTree(startFen: startFen) {
+        didSet { if tree.nodes[current] == nil { current = GameTree.root } }
+    }
+    var current = GameTree.root
+    var tags: [String: String] = [:]
+    var result = "*"
+    var notice: String?
+    /// Seconds spent on each move played on this board (loaded games use their clocks).
+    var thinkTimes: [Int: Double] = [:]
+    /// When the shown position came up: a move played now took the time since.
+    var turnStarted = Date()
+
+    // The board.
+    var tracker = PieceTracker()
+    var positions: [String: PositionInfo] = [:]
+    var selected: Int?
+    var promotion: (from: Int, to: Int)?
+    var hero: HeroMove?
+    var celebration: BrilliantCelebration?
+    var userArrows: [UserArrow] = []
+    var userMarks: Set<Int> = []
+    var flipped = false
+    var theme = BoardTheme.named(UserDefaults.standard.string(forKey: "boardTheme")) {
+        didSet { UserDefaults.standard.set(theme.id, forKey: "boardTheme") }
+    }
+
+    @ObservationIgnored let sounds = SoundPlayer()
+    var soundEnabled = UserDefaults.standard.object(forKey: "soundEnabled") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(soundEnabled, forKey: "soundEnabled") }
+    }
+
+    // Playing a bot.
+    var bots: [BotLevel] = []
+    var match: Match? {
+        didSet { if match?.isRunning != true { premove = nil } }
+    }
+    var premove: Premove?
+    var showBotPicker = false
+    @ObservationIgnored var engineBeforeMatch = false
+    var botChoice = UserDefaults.standard.string(forKey: "botLevel") ?? "club" {
+        didSet { UserDefaults.standard.set(botChoice, forKey: "botLevel") }
+    }
+    var clockChoice = MatchClock.presets.first { $0.label == UserDefaults.standard.string(forKey: "botClock") } ?? MatchClock(minutes: 10, increment: 0) {
+        didSet { UserDefaults.standard.set(clockChoice.label, forKey: "botClock") }
+    }
+    var colourChoice = PlayColour(rawValue: UserDefaults.standard.string(forKey: "botColour") ?? "") ?? .random {
+        didSet { UserDefaults.standard.set(colourChoice.rawValue, forKey: "botColour") }
+    }
+
+    var live = LiveState()
+    var review = ReviewState()
+    var showImport = false
+    var importTab = ImportTab.paste
+
+    // Saved games.
+    var savedID: Int64?
+    /// The name the shown game was saved under.
+    var savedTitle: String?
+    /// The name being typed in the save box; nil while it's closed.
+    var savePrompt: String?
+    var savedGames: [SavedGameRow] = []
+    var justSaved = false
+    var showSidebar = UserDefaults.standard.object(forKey: "showSidebar") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showSidebar, forKey: "showSidebar") }
+    }
+
+    func toggleSidebar() { withAnimation(Theme.snap) { showSidebar.toggle() } }
+    @ObservationIgnored private(set) lazy var chessCom = OnlineBrowser(site: .chessCom, client: client)
+    @ObservationIgnored private(set) lazy var lichess = OnlineBrowser(site: .lichess, client: client)
+    /// A live game being followed, if the board shows one.
+    var following: LiveFollow?
+
+    enum ImportTab: Hashable { case paste, chessCom, lichess, saved }
+
+    func openImport(_ tab: ImportTab) {
+        importTab = tab
+        showImport = true
+    }
+
+    var node: GameTree.Node { tree[current] }
+    var fen: String { node.fen }
+    var position: PositionInfo? { positions[fen] }
+    var lastMove: Ply? { node.ply }
+
+    func boot() {
+        tracker.update(to: placement(of: fen))
+        refreshSaved()
+        client.onEvent = { [weak self] name, data in self?.handle(event: name, data: data) }
+        guard client.start() else {
+            engineProblem = "chess-engine not found"
+            return
+        }
+        Task {
+            do {
+                engineName = try await client.call("hello", as: Hello.self).engine
+                loadBots()
+            } catch {
+                engineProblem = error.localizedDescription
+            }
+            inspect(current)
+            restartAnalysis()
+        }
+    }
+
+    func shutdown() { client.stop() }
+
+    // MARK: Navigation
+
+    /// Shows a node. Pieces slide like the site's: 150 ms, eased, a little
+    /// longer for long moves (×0.7 at one square up to ×1.25).
+    func go(to id: Int, animated: Bool = true) {
+        guard tree.nodes[id] != nil else { return }
+        var next = tracker
+        let longest = next.update(to: placement(of: tree[id].fen))
+        let factor = min(1.25, 0.7 + 0.1 * Double(longest))
+        let slide = Animation.timingCurve(0.33, 1, 0.68, 1, duration: 0.15 * factor)
+        // Only the pieces ride the slide; everything else changes in place and
+        // animates on its own terms, so stepping never reflows the window.
+        // A celebrated move flies on its own timeline instead of sliding.
+        let flight = animated ? heroMove(from: current, to: id, pieces: next) : nil
+        withAnimation(animated && flight == nil ? slide : nil) { tracker = next }
+        soundForStep(from: current, to: id, flight: flight)
+        hero = nil
+        celebration = nil
+        if let flight { celebrate(flight) }
+        current = id
+        turnStarted = Date()
+        selected = nil
+        promotion = nil
+        userArrows = []
+        userMarks = []
+        inspect(id)
+        restartAnalysis()
+    }
+
+    func back() { if let parent = node.parent { go(to: parent) } }
+    func forward() { if let next = node.children.first { go(to: next) } }
+    func first() { go(to: GameTree.root) }
+    func last() { go(to: tree.line(through: current).last ?? current) }
+
+    func flip() { flipped.toggle() }
+
+    /// Fetches a node's legal moves (the board needs them to accept moves)
+    /// and the threat its last move made, once per position.
+    func inspect(_ id: Int) {
+        let fen = tree[id].fen
+        guard positions[fen] == nil else { return }
+        let before = tree[id].parent.map { tree[$0].fen } ?? ""
+        Task {
+            if let info = try? await client.call("inspect", ["fen": fen, "before": before], as: PositionInfo.self) {
+                positions[fen] = info
+            }
+        }
+    }
+
+    private func handle(event name: String, data: Data) {
+        let decoder = JSONDecoder()
+        switch name {
+        case "analysis": if let a = try? decoder.decode(Analysis.self, from: data) { received(a) }
+        case "reviewPosition": if let p = try? decoder.decode(ReviewPosition.self, from: data) { received(p) }
+        case "reviewMove": if let m = try? decoder.decode(ReviewMove.self, from: data) { received(m) }
+        case "reviewDone": if let d = try? decoder.decode(ReviewDone.self, from: data) { received(d) }
+        case "reviewError": review.failed = true
+        default: break
+        }
+    }
+}
+
+/// An arrow drawn by right-dragging from one square to another.
+struct UserArrow: Hashable {
+    let from: Int
+    let to: Int
+}

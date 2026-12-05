@@ -1,0 +1,9 @@
+# builds
+/bin/
+/build/
+/app/.build/
+/app/.swiftpm/
+
+.DS_Store
+.env*
+*.pgn

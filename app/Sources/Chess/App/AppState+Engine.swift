@@ -1,0 +1,117 @@
+import SwiftUI
+
+/// The live engine on the board's position, like the site's Stockfish card:
+/// it stops at a depth, and "Go deeper" raises it.
+struct LiveState {
+    /// Where a search stops until "Go deeper" is pressed, and the deepest it goes.
+    static let baseDepth = 18
+    static let maxDepth = 20
+
+    var enabled = true
+    var lineCount = 3
+    var depthLimit = baseDepth
+    /// The newest snapshot, kept with its FEN so a new position doesn't flash
+    /// an empty card or snap the eval bar to 0.00 before its first result.
+    var analysis: Analysis?
+    /// The best search of every position so far, saved with the game: going
+    /// back to a position shows its lines at once, and a finished one is used
+    /// as it is instead of running Stockfish again.
+    var finished: [String: Analysis] = [:]
+
+    /// Whether a finished search answers what's being asked: deep enough, and
+    /// with enough lines (or every legal move, when there are fewer).
+    static func reusable(_ done: Analysis?, depth: Int, lines: Int, legalMoves: Int?) -> Bool {
+        guard let done, done.done, done.depth >= depth else { return false }
+        return done.lines.count >= min(lines, legalMoves ?? lines)
+    }
+
+    /// Keeps the better of two searches of one position: finished beats
+    /// unfinished, then deeper, then more lines.
+    mutating func keep(_ a: Analysis) {
+        if let old = finished[a.fen] {
+            let rank = { (x: Analysis) in (x.done ? 1 : 0, x.depth, x.lines.count) }
+            if rank(old) > rank(a) { return }
+        }
+        finished[a.fen] = a
+    }
+}
+
+extension AppState {
+    /// Live lines for the position on the board, or none while they're for an older one.
+    var liveLines: [LiveLine] {
+        guard live.enabled, let a = live.analysis, a.fen == fen else { return [] }
+        return a.lines
+    }
+
+    /// What the engine card shows: the board's lines, or the previous
+    /// position's (marked stale) until the first result arrives, so the card
+    /// keeps its height while stepping through a game.
+    var shownLines: (lines: [LiveLine], stale: Bool) {
+        guard live.enabled, let a = live.analysis else { return ([], false) }
+        return (a.lines, a.fen != fen)
+    }
+
+    var liveDepth: Int? {
+        guard live.enabled, let a = live.analysis, a.fen == fen else { return nil }
+        return a.depth
+    }
+
+    /// What the eval bar shows: the live engine, else the review, else the last known score.
+    var barScore: Score {
+        if position?.status == "checkmate" { return Score(cp: position!.whiteToMove ? -32000 : 32000, mate: 0) }
+        if let top = liveLines.first { return top.score }
+        if let reviewed = reviewEval(at: current) { return reviewed }
+        if position?.isOver == true { return .even }
+        return live.analysis?.lines.first?.score ?? .even
+    }
+
+    /// The engine's best move here, for the board's white arrow.
+    var engineBest: (from: Int, to: Int)? {
+        guard let uci = liveLines.first?.pv.first else { return nil }
+        return (Square.index(String(uci.prefix(2))), Square.index(String(uci.dropFirst(2).prefix(2))))
+    }
+
+    func restartAnalysis() {
+        guard live.enabled, engineName != nil else { return }
+        live.depthLimit = LiveState.baseDepth
+        analyse()
+    }
+
+    var canGoDeeper: Bool { live.depthLimit < LiveState.maxDepth && (liveDepth ?? 0) < LiveState.maxDepth }
+
+    func goDeeper() {
+        guard canGoDeeper else { return }
+        live.depthLimit = LiveState.maxDepth
+        analyse()
+    }
+
+    func setEngine(_ on: Bool) {
+        live.enabled = on
+        if on { restartAnalysis() } else { client.fire("stop") }
+    }
+
+    func setLineCount(_ n: Int) {
+        live.lineCount = n
+        analyse()
+    }
+
+    /// Searches the board's position, unless a finished search already answers it.
+    private func analyse() {
+        guard live.enabled else { return }
+        let done = live.finished[fen]
+        if LiveState.reusable(done, depth: live.depthLimit, lines: live.lineCount, legalMoves: position?.legal.count) {
+            client.fire("stop")
+            live.analysis = done
+            return
+        }
+        // Show what's known while the engine carries on.
+        if let done { live.analysis = done }
+        client.fire("analyse", ["fen": fen, "multipv": live.lineCount, "depth": live.depthLimit])
+    }
+
+    func received(_ analysis: Analysis) {
+        live.keep(analysis)
+        guard analysis.fen == fen else { return }
+        live.analysis = analysis
+    }
+}

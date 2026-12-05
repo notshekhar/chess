@@ -1,0 +1,99 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let keys = KeyMonitor()
+    private var signals: [DispatchSourceSignal] = []
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let state = AppState.shared
+        state.sounds.silent = WindowShot.asked
+        state.boot()
+        // A screenshot run opens behind, so it can't steal the user's typing.
+        MainWindow.show(state, activate: !WindowShot.asked)
+        keys.install(state)
+        quitCleanlyOnSignals()
+        WindowShot.scheduleIfAsked(state)
+        if let path = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("-") }) {
+            state.open(URL(fileURLWithPath: path))
+        }
+    }
+
+    /// `kill` (SIGTERM) or ctrl-c: quit normally, so the engine is stopped too.
+    private func quitCleanlyOnSignals() {
+        signals = [SIGTERM, SIGINT].map { sig in
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            source.setEventHandler { NSApp.terminate(nil) }
+            source.resume()
+            return source
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        urls.forEach(AppState.shared.open)
+    }
+
+    /// chess-engine is Chess's child: it goes when Chess goes.
+    func applicationWillTerminate(_ notification: Notification) {
+        AppState.shared.shutdown()
+    }
+
+    /// Closing the window keeps Chess in the menu bar; Quit there really quits.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        MainWindow.show(AppState.shared)
+        return true
+    }
+}
+
+struct ChessApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    @State private var state = AppState.shared
+
+    /// The window itself is MainWindow; the scenes carry the menus and the
+    /// menu bar's quick board.
+    var body: some Scene {
+        MenuBarExtra {
+            QuickBoard().environment(state)
+        } label: {
+            MenuBarKnight()
+        }
+        .menuBarExtraStyle(.window)
+
+        Settings { EmptyView() }
+            .commands {
+                CommandGroup(replacing: .appSettings) {}
+                CommandGroup(replacing: .newItem) {
+                    Button("New Game") { state.newBoard() }.keyboardShortcut("n")
+                    Button("Play a Bot…") { state.openBotPicker() }.keyboardShortcut("p")
+                    Button("Open PGN…") { state.openGamePanel() }.keyboardShortcut("o")
+                    Button("Import PGN or FEN…") { state.openImport(.paste) }.keyboardShortcut("i")
+                    Button("Import from Chess.com…") { state.openImport(.chessCom) }.keyboardShortcut("i", modifiers: [.command, .shift])
+                    Button("Import from Lichess…") { state.openImport(.lichess) }.keyboardShortcut("i", modifiers: [.command, .option])
+                    Button("Load from Clipboard") { state.pasteGame() }.keyboardShortcut("v", modifiers: [.command, .shift])
+                    Divider()
+                    Button("Save Game…") { state.askToSave() }.keyboardShortcut("s")
+                    Button("Saved Games…") { state.openImport(.saved) }.keyboardShortcut("o", modifiers: [.command, .shift])
+                }
+                CommandGroup(before: .sidebar) {
+                    Button(state.showSidebar ? "Hide Saved Games" : "Show Saved Games") { state.toggleSidebar() }
+                        .keyboardShortcut("b")
+                    Divider()
+                }
+                CommandMenu("Board") {
+                    Button("Flip Board") { state.flip() }.keyboardShortcut("f", modifiers: [.command, .shift])
+                    Button(state.live.enabled ? "Turn Engine Off" : "Turn Engine On") { state.setEngine(!state.live.enabled) }
+                        .keyboardShortcut("e", modifiers: [.command, .shift])
+                    Button("Go Deeper") { state.goDeeper() }.keyboardShortcut("d", modifiers: [.command, .shift])
+                    Button(state.soundEnabled ? "Mute Sounds" : "Unmute Sounds") { state.toggleSound() }
+                        .keyboardShortcut("m", modifiers: [.command, .shift])
+                    Divider()
+                    Button("Start") { state.first() }.keyboardShortcut(.upArrow, modifiers: .command)
+                    Button("End") { state.last() }.keyboardShortcut(.downArrow, modifiers: .command)
+                }
+            }
+    }
+}

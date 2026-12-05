@@ -1,0 +1,115 @@
+import Foundation
+
+/// The clocks beside the board and the time each move took, like chess.com's:
+/// a loaded game reads them from its `[%clk]` comments and TimeControl tag;
+/// moves played on this board are timed as you make them.
+extension AppState {
+    /// A move played here keeps the time it took, unless the game already
+    /// has a clock for it or it was timed before (replaying a move isn't thinking).
+    func recordThinkTime(_ seconds: Double, for id: Int) {
+        guard (tree[id].ply?.clock ?? -1) < 0, thinkTimes[id] == nil else { return }
+        thinkTimes[id] = seconds
+    }
+
+    /// Seconds a move took: timed here, or the drop in that side's clock
+    /// since its previous move, plus the increment it earned.
+    func timeSpent(_ id: Int) -> Double? {
+        if let seconds = thinkTimes[id] { return seconds }
+        guard let clock = tree.nodes[id]?.ply?.clock, clock >= 0 else { return nil }
+        guard let before = clockBefore(id) else { return nil }
+        return Double(max(0, before - clock + timeControl.increment))
+    }
+
+    /// The game clock after the latest move by that side on the way to the current node.
+    func clock(white: Bool) -> Int? {
+        for id in tree.path(to: current).reversed() where tree.isWhiteMove(id) == white {
+            if let c = tree[id].ply?.clock, c >= 0 { return c }
+        }
+        return nil
+    }
+
+    /// What a side's clock should read at the shown move.
+    func clockReading(white: Bool, now: Date) -> ClockReading {
+        // A bot game's clocks are exact at its last move, running or finished (a flag shows 0:00).
+        if let match, current == match.tip {
+            var left = match.timeLeft(white: white)
+            if match.isRunning, position?.whiteToMove == white { left -= now.timeIntervalSince(match.turnStarted) }
+            return ClockReading(seconds: max(0, left), countsDown: true)
+        }
+        if let seconds = clock(white: white) {
+            return ClockReading(seconds: Double(seconds), countsDown: true)
+        }
+        // Before a side's first move its clock shows the starting time.
+        if let base = timeControl.base, hasGameClocks {
+            return ClockReading(seconds: Double(base), countsDown: true)
+        }
+        let path = tree.path(to: current)
+        var used = path.filter { tree.isWhiteMove($0) == white }.compactMap { thinkTimes[$0] }.reduce(0, +)
+        if isTiming, position?.whiteToMove == white { used += now.timeIntervalSince(turnStarted) }
+        return ClockReading(seconds: used, countsDown: false)
+    }
+
+    /// The side to move's clock runs at the tip of a line you're playing:
+    /// a fresh board, or right after a move made here.
+    var isTiming: Bool {
+        if let match, match.isRunning { return current == match.tip }
+        guard node.children.isEmpty, clock(white: true) == nil, clock(white: false) == nil else { return false }
+        return current == GameTree.root || thinkTimes[current] != nil
+    }
+
+    private var hasGameClocks: Bool {
+        tree.mainline.contains { (tree[$0].ply?.clock ?? -1) >= 0 }
+    }
+
+    /// The longest move in the game, which the move list's time bars are scaled to.
+    var longestMove: Double {
+        tree.mainline.compactMap(timeSpent).max() ?? 0
+    }
+
+    var timeControl: TimeControl { TimeControl(tag: tags["TimeControl"]) }
+
+    /// The same side's clock before this move: its previous move's, or the
+    /// starting time for its first.
+    private func clockBefore(_ id: Int) -> Int? {
+        guard let parent = tree[id].parent, let previous = tree[parent].parent else {
+            return timeControl.base
+        }
+        if previous == GameTree.root { return timeControl.base }
+        let clock = tree[previous].ply?.clock ?? -1
+        return clock >= 0 ? clock : nil
+    }
+}
+
+/// A clock face: time left (a game's clock) or time used (moves timed here).
+struct ClockReading {
+    let seconds: Double
+    let countsDown: Bool
+}
+
+/// A PGN TimeControl tag: "600", "180+2", or FIDE's classical periods
+/// "40/7200+0:1800+30" (read as the first period, 7200+0). Daily games
+/// ("1/259200" alone) have no base.
+struct TimeControl {
+    let base: Int?
+    let increment: Int
+
+    init(tag: String?) {
+        let tag = tag ?? ""
+        let firstPeriod = tag.split(separator: ":").first.map(String.init) ?? ""
+        let isPeriods = tag.contains(":") && firstPeriod.contains("/")
+        let period = isPeriods ? String(firstPeriod.split(separator: "/").last ?? "") : tag
+        let parts = period.split(separator: "+")
+        base = parts.first.flatMap { Int($0) }
+        increment = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
+    }
+}
+
+/// "12.4s" under a minute, "1:05" from there, as chess.com's move list shows them.
+func formatMoveTime(_ seconds: Double) -> String {
+    if seconds < 60 {
+        let tenths = (seconds * 10).rounded() / 10
+        return tenths == tenths.rounded() ? "\(Int(tenths))s" : String(format: "%.1fs", tenths)
+    }
+    let whole = Int(seconds.rounded())
+    return String(format: "%d:%02d", whole / 60, whole % 60)
+}

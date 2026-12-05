@@ -1,0 +1,50 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"math/rand/v2"
+	"time"
+
+	"github.com/notshekhar/chess/internal/bot"
+	"github.com/notshekhar/chess/internal/game"
+)
+
+type botMoveParams struct {
+	FEN         string `json:"fen"`
+	Level       string `json:"level"`
+	BaseMS      int64  `json:"baseMs"`
+	IncrementMS int64  `json:"incrementMs"`
+	MoveNumber  int    `json:"moveNumber"` // the bot's own moves, 1-based
+}
+
+type botMoveResult struct {
+	UCI     string `json:"uci"`
+	ThinkMS int64  `json:"thinkMs"` // how long the app should let the bot's clock run
+}
+
+// botMove picks the bot's move on its own Stockfish process, one at a time,
+// so a bot never waits behind the live analysis or the review.
+func (s *Server) botMove(p botMoveParams) (any, error) {
+	level, ok := bot.Find(p.Level)
+	if !ok {
+		return nil, fmt.Errorf("unknown bot %q", p.Level)
+	}
+	pos, err := game.Inspect(p.FEN, "")
+	if err != nil {
+		return nil, err
+	}
+	e, err := s.engine(&s.botEng, 1, 64)
+	if err != nil {
+		return nil, err
+	}
+	s.botMu.Lock()
+	defer s.botMu.Unlock()
+	rng := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	move, err := bot.Move(context.Background(), e, level, p.FEN, pos.Legal, rng)
+	if err != nil {
+		return nil, err
+	}
+	think := bot.ThinkTime(time.Duration(p.BaseMS)*time.Millisecond, time.Duration(p.IncrementMS)*time.Millisecond, p.MoveNumber, rng)
+	return botMoveResult{UCI: move, ThinkMS: think.Milliseconds()}, nil
+}

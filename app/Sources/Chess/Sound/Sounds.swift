@@ -1,0 +1,86 @@
+import AVFoundation
+
+/// The board's sounds (app/Sounds, synthesized by scripts/sounds): one
+/// sound per move, picked by what the move did.
+enum Sound: String, CaseIterable {
+    case move, capture, castle, check, checkmate, promotion
+    case brilliantStart = "brilliant-move-start"
+    case brilliant
+    case cinematicStart = "cinematic-move-start"
+    case cinematicLand = "cinematic-move-land"
+    case gameStart = "game-start"
+    case lowOnTime = "low-on-time"
+
+    /// The loudest news wins: checkmate, then check, promotion, castling, capture.
+    static func of(_ ply: Ply) -> Sound {
+        if ply.mate { return .checkmate }
+        if ply.check { return .check }
+        if ply.san.contains("=") { return .promotion }
+        if ply.san.hasPrefix("O-O") { return .castle }
+        if ply.san.contains("x") { return .capture }
+        return .move
+    }
+}
+
+/// Plays the sounds, preloaded so a move sounds the instant it lands.
+@MainActor
+final class SoundPlayer {
+    /// A clock dropping to this many seconds or below plays the low-time warning.
+    static let lowTime = 20
+
+    /// Screenshot runs stay quiet without touching the user's sound setting.
+    var silent = false
+    private var players: [Sound: AVAudioPlayer] = [:]
+    private var pending: DispatchWorkItem?
+
+    init() {
+        guard let folder = Self.folder() else { return }
+        for sound in Sound.allCases {
+            let url = folder.appendingPathComponent(sound.rawValue + ".wav")
+            if let player = try? AVAudioPlayer(contentsOf: url) {
+                player.prepareToPlay()
+                players[sound] = player
+            }
+        }
+    }
+
+    /// How many of the sounds were found and decoded.
+    var loadedCount: Int { players.count }
+
+    /// Plays a sound, cancelling a brilliant move's landing still to come.
+    func play(_ sound: Sound) {
+        pending?.cancel()
+        pending = nil
+        guard !silent, let player = players[sound] else { return }
+        player.currentTime = 0
+        player.play()
+    }
+
+    /// A celebrated move: the run-up now, the landing when the piece arrives
+    /// (the run-up stops as the landing starts).
+    func playFlight(_ start: Sound, then land: Sound, after delay: TimeInterval) {
+        play(start)
+        guard !silent else { return }
+        let landing = DispatchWorkItem { [weak self] in
+            self?.players[start]?.stop()
+            self?.players[land]?.currentTime = 0
+            self?.players[land]?.play()
+        }
+        pending = landing
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: landing)
+    }
+
+    /// The bundled sounds in the app, or app/Sounds in a dev checkout.
+    private static func folder() -> URL? {
+        let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        let candidates = [
+            ProcessInfo.processInfo.environment["CHESS_SOUNDS"].map { URL(fileURLWithPath: $0) },
+            Bundle.main.resourceURL?.appendingPathComponent("Sounds"),
+            cwd.appendingPathComponent("Sounds"),
+            cwd.appendingPathComponent("app/Sounds"),
+        ]
+        return candidates.compactMap { $0 }.first {
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent("move.wav").path)
+        }
+    }
+}

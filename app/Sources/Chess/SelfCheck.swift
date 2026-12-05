@@ -246,6 +246,12 @@ enum SelfCheck {
         _ = try? store.save(game, title: "A vs B again", moves: 2, id: id)
         let rows = (try? store.list()) ?? []
         check(rows.count == 1 && rows[0].title == "A vs B again", "saving again updates the same game")
+        let second = try? store.save(game, title: "Second", moves: 2, id: nil)
+        _ = try? store.save(game, title: "A vs B, saved once more", moves: 2, id: id)
+        let order = ((try? store.list()) ?? []).map(\.id)
+        check(order == [second, id].compactMap { $0 } && ((try? store.list()) ?? []).last?.createdAt == rows[0].createdAt,
+              "saving again keeps a game's place and its created date: \(order)")
+        if let second { try? store.delete(second) }
         try? store.delete(id)
         check(((try? store.list()) ?? []).isEmpty, "delete removes it")
         let bot = try? store.save(game, title: "Won vs Club", moves: 2, id: nil, kind: .bot)
@@ -257,7 +263,8 @@ enum SelfCheck {
         oldDatabaseGainsKinds()
     }
 
-    /// A games.sqlite from before bot history (no kind column) opens, and its games stay saved games.
+    /// A games.sqlite from before bot history and created dates opens: its
+    /// games stay saved games, dated by their last save.
     static func oldDatabaseGainsKinds() {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chess-selfcheck-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -266,10 +273,12 @@ enum SelfCheck {
               (try? old.exec("""
                   CREATE TABLE games (id INTEGER PRIMARY KEY, title TEXT NOT NULL, result TEXT NOT NULL,
                       moves INTEGER NOT NULL, saved_at REAL NOT NULL, data TEXT NOT NULL);
-                  INSERT INTO games (title, result, moves, saved_at, data) VALUES ('Old one', '1-0', 3, 0, '{}');
+                  INSERT INTO games (title, result, moves, saved_at, data) VALUES ('Old one', '1-0', 3, 500, '{}');
+                  INSERT INTO games (title, result, moves, saved_at, data) VALUES ('Newer, resaved first', '1-0', 3, 100, '{}');
                   """)) != nil else { return check(false, "old database made") }
         let rows = (try? GameStore(folder: folder).list()) ?? []
-        check(rows.map(\.title) == ["Old one"], "an old database's games stay saved games: \(rows)")
+        check(rows.map(\.title) == ["Newer, resaved first", "Old one"] && rows.map(\.createdAt.timeIntervalSince1970) == [100, 100],
+              "an old database's games stay saved games, in the order they were made: \(rows)")
     }
 
     /// Your boards save and load; a piece folder needs all twelve pieces; a

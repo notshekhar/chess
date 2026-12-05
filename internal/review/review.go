@@ -41,6 +41,14 @@ type MoveResult struct {
 type Summary struct {
 	Accuracy Sides            `json:"accuracy"`
 	Counts   map[string]Tally `json:"counts"` // "w" and "b"
+	// Rating is each side's game rating (rating.go), 0 when too short to tell.
+	Rating Ratings `json:"rating"`
+}
+
+// Ratings holds a game rating per colour.
+type Ratings struct {
+	White int `json:"w"`
+	Black int `json:"b"`
 }
 
 // Sides holds one number per colour.
@@ -71,9 +79,12 @@ type searched struct {
 }
 
 // Run reviews the game from startFEN through moves (UCI). It searches every
-// position to depth at MultiPV 2: the second line is what tells a "great"
-// only-move apart from a merely best one.
-func Run(ctx context.Context, a Analyzer, startFEN string, moves []string, depth int, sink Sink) (*Summary, error) {
+// position to depth at MultiPV 2 (the second line is what tells a "great"
+// only-move apart from a merely best one), spread over the engines in pool,
+// and reports results in game order as they come in.
+//
+// speed picks the game-rating model (SpeedOf reads it from a TimeControl tag).
+func Run(ctx context.Context, pool []Analyzer, startFEN string, moves []string, depth int, speed Speed, sink Sink) (*Summary, error) {
 	pos, err := chess.ParseFEN(startFEN)
 	if err != nil {
 		return nil, err
@@ -82,13 +93,23 @@ func Run(ctx context.Context, a Analyzer, startFEN string, moves []string, depth
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	results, wait := searchAll(ctx, pool, positions, depth)
+	defer wait()
+	defer cancel()
 	tally := newTally(positions[0].SideToMove())
 	var prev searched
-	for i, p := range positions {
-		cur, err := search(ctx, a, p, depth, i == 0)
-		if err != nil {
-			return nil, err
+	for i := range positions {
+		var got outcome
+		select {
+		case got = <-results[i]:
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
+		if got.err != nil {
+			return nil, got.err
+		}
+		cur := got.s
 		best := ""
 		if cur.hasBest {
 			best = cur.best.String()
@@ -101,12 +122,12 @@ func Run(ctx context.Context, a Analyzer, startFEN string, moves []string, depth
 				earlier, last = &positions[i-2], played[i-2]
 			}
 			m := verdict(prev, cur, played[i-1], last, earlier, i-1)
-			tally.add(m)
+			tally.add(m, prev.white, cur.white)
 			sink.Move(m)
 		}
 		prev = cur
 	}
-	return tally.summary(), nil
+	return tally.summary(speed, len(moves)/2), nil
 }
 
 func replay(start chess.Position, moves []string) ([]chess.Position, []chess.Move, error) {
@@ -208,18 +229,20 @@ func forced(before, after *chess.Position, played, last chess.Move, earlier *che
 	return retook
 }
 
-// tally keeps per-side counts and accuracy sums while the review runs.
+// tally keeps per-side counts, accuracy sums and game-rating inputs while the review runs.
 type tally struct {
 	firstMover chess.Color
 	counts     map[string]Tally
 	sum, n     [2]float64
+	rating     [2]ratingInput
 }
 
 func newTally(firstMover chess.Color) *tally {
 	return &tally{firstMover: firstMover, counts: map[string]Tally{"w": {}, "b": {}}}
 }
 
-func (t *tally) add(m MoveResult) {
+// add counts move m, which took the game from eval before to eval after (White's view).
+func (t *tally) add(m MoveResult, before, after Eval) {
 	side := t.firstMover
 	if m.Index%2 == 1 {
 		side = side.Opposite()
@@ -231,14 +254,19 @@ func (t *tally) add(m MoveResult) {
 	t.counts[key][m.Class]++
 	t.sum[side] += m.Accuracy
 	t.n[side]++
+	t.rating[side].add(before, after, side == chess.White)
 }
 
-func (t *tally) summary() *Summary {
+func (t *tally) summary(speed Speed, gameMoves int) *Summary {
 	mean := func(c chess.Color) float64 {
 		if t.n[c] == 0 {
 			return 0
 		}
 		return t.sum[c] / t.n[c]
 	}
-	return &Summary{Accuracy: Sides{White: mean(chess.White), Black: mean(chess.Black)}, Counts: t.counts}
+	return &Summary{
+		Accuracy: Sides{White: mean(chess.White), Black: mean(chess.Black)},
+		Counts:   t.counts,
+		Rating:   Ratings{White: t.rating[chess.White].estimate(speed, gameMoves), Black: t.rating[chess.Black].estimate(speed, gameMoves)},
+	}
 }

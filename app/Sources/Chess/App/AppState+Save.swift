@@ -18,12 +18,21 @@ extension AppState {
                                      moves: tree.mainline.count, id: savedID)
             savedTitle = title.isEmpty ? suggestedTitle : title
             savePrompt = nil
-            justSaved = true
             refreshSaved()
-            Task {
-                try? await Task.sleep(for: .seconds(2))
-                justSaved = false
-            }
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    /// An imported game (pasted, opened, or from chess.com or Lichess) is
+    /// saved as it comes in, under its suggested name, so its review is kept
+    /// and it can be left while that runs.
+    func keepImported() {
+        do {
+            let title = suggestedTitle
+            savedID = try store.save(snapshot, title: title, moves: tree.mainline.count, id: nil)
+            savedTitle = title
+            refreshSaved()
         } catch {
             notice = error.localizedDescription
         }
@@ -43,7 +52,7 @@ extension AppState {
             notice = "Couldn't open that saved game."
             return
         }
-        restore(saved)
+        restore(saved, gameID: row.id)
         savedID = row.id
         savedTitle = row.title
         showImport = false
@@ -51,6 +60,7 @@ extension AppState {
 
     /// Deletes a save or a kept bot game: both are rows of the same table.
     func deleteSaved(_ row: SavedGameRow) {
+        cancelBackgroundReview(of: row.id)
         do {
             try store.delete(row.id)
         } catch {
@@ -93,9 +103,9 @@ extension AppState {
         [tags["Site"], tags["Link"]].contains { $0?.lowercased().contains("chess.com") == true }
     }
 
-    private func restore(_ saved: SavedGame) {
+    private func restore(_ saved: SavedGame, gameID: Int64) {
         let (rebuilt, ids) = GameTree.rebuild(startFen: saved.startFen, entries: saved.entries)
-        client.fire("cancelReview")
+        leaveShownGame()
         tree = rebuilt
         tags = saved.tags
         result = saved.result
@@ -111,13 +121,12 @@ extension AppState {
         positions = [:]
         tracker = PieceTracker()
         tracker.update(to: placement(of: saved.startFen))
-        let stale = max(review.id ?? 0, review.staleBelow)
-        // A finished review is never redone; an unfinished one runs again.
-        if let r = saved.review, r.summary != nil {
-            review = ReviewState(staleBelow: stale, nodes: r.nodes.compactMap { ids[$0] },
-                                 evals: r.evals, verdicts: r.verdicts, summary: r.summary)
+        // A review still running in the background (a re-run, say) comes
+        // back on screen first; else the saved one; else it runs again.
+        if resumeBackgroundReview(for: gameID) {
+        } else if let r = saved.review, r.summary != nil {
+            review = ReviewState(nodes: r.nodes.compactMap { ids[$0] }, evals: r.evals, verdicts: r.verdicts, summary: r.summary)
         } else {
-            review = ReviewState(staleBelow: stale)
             startReview()
         }
         go(to: ids[saved.current] ?? GameTree.root, animated: false)

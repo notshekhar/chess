@@ -3,17 +3,17 @@ package server
 import (
 	"context"
 
-	"github.com/notshekhar/chess/internal/engine"
 	"github.com/notshekhar/chess/internal/review"
 )
 
-// reviewDepth trades speed for trust: depth 16 rates a 40-move game in well
-// under a minute on an M-series Mac, and its verdicts rarely change deeper.
-const reviewDepth = 16
+// reviewDepth is deep for trustworthy verdicts; reviewWorkers engines in
+// parallel keep it to about a minute for a long game.
+const reviewDepth = 18
 
 type reviewParams struct {
-	StartFEN string   `json:"startFen"`
-	Moves    []string `json:"moves"`
+	StartFEN    string   `json:"startFen"`
+	Moves       []string `json:"moves"`
+	TimeControl string   `json:"timeControl"` // the PGN tag, for the game-rating model
 }
 
 // reviewSink forwards results as events tagged with the review's id, so the
@@ -31,13 +31,13 @@ func (s reviewSink) Move(m review.MoveResult) {
 	s.out.emit("reviewMove", map[string]any{"review": s.id, "index": m.Index, "class": m.Class, "best": m.Best, "accuracy": m.Accuracy, "idea": m.Idea})
 }
 
-func runReview(ctx context.Context, e *engine.Engine, id int, p reviewParams, out *writer) {
-	sum, err := review.Run(ctx, e, p.StartFEN, p.Moves, reviewDepth, reviewSink{id: id, out: out})
+func runReview(ctx context.Context, pool []review.Analyzer, id int, p reviewParams, out *writer) {
+	sum, err := review.Run(ctx, pool, p.StartFEN, p.Moves, reviewDepth, review.SpeedOf(p.TimeControl), reviewSink{id: id, out: out})
 	switch {
 	case ctx.Err() != nil:
 	case err != nil:
 		out.emit("reviewError", map[string]any{"review": id, "error": err.Error()})
 	default:
-		out.emit("reviewDone", map[string]any{"review": id, "accuracy": sum.Accuracy, "counts": sum.Counts})
+		out.emit("reviewDone", map[string]any{"review": id, "accuracy": sum.Accuracy, "counts": sum.Counts, "rating": sum.Rating})
 	}
 }

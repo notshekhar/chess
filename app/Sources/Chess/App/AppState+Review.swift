@@ -3,9 +3,11 @@ import SwiftUI
 /// The background review of the loaded game: an evaluation per position and
 /// a verdict per move, streamed in as chess-engine finds them.
 struct ReviewState {
+    /// The review the board asked for; only its results are taken.
     var id: Int?
-    /// Results from reviews numbered this or lower belong to a replaced game.
-    var staleBelow = 0
+    /// Tells this request apart from later ones, so a reply that comes back
+    /// after the board moved on can cancel its review.
+    var request = UUID()
     /// The mainline node ids reviewed, so results map back to nodes.
     var nodes: [Int] = []
     var evals: [Int: Score] = [:]       // position index (0 = start) → eval
@@ -14,20 +16,28 @@ struct ReviewState {
     var failed = false
 
     var isRunning: Bool { id != nil && summary == nil && !failed }
+    /// Asked for or running: not yet done.
+    var isUnderway: Bool { !nodes.isEmpty && summary == nil && !failed }
     var progress: Double { nodes.isEmpty ? 0 : Double(verdicts.count) / Double(nodes.count) }
 }
 
 extension AppState {
+    /// Reviews the game on the board, replacing its review so far. Reviews
+    /// of other games keep running (AppState+BackgroundReviews).
     func startReview() {
         let ids = tree.mainline
-        client.fire("cancelReview")
-        review = ReviewState(staleBelow: max(review.id ?? 0, review.staleBelow), nodes: ids)
+        if let id = review.id, review.isRunning { client.fire("cancelReview", ["review": id]) }
+        review = ReviewState(nodes: ids)
         guard !ids.isEmpty, engineName != nil else { return }
+        let request = review.request
         let moves = ids.compactMap { tree[$0].ply?.uci }
-        let start = tree[GameTree.root].fen
+        let params: [String: Any] = ["startFen": tree[GameTree.root].fen, "moves": moves, "timeControl": tags["TimeControl"] ?? ""]
         Task {
-            if let started = try? await client.call("review", ["startFen": start, "moves": moves], as: ReviewStarted.self) {
+            guard let started = try? await client.call("review", params, as: ReviewStarted.self) else { return }
+            if review.request == request {
                 review.id = started.review
+            } else {
+                client.fire("cancelReview", ["review": started.review])
             }
         }
     }
@@ -44,25 +54,25 @@ extension AppState {
         return review.evals[index + 1]
     }
 
-    /// Events can arrive before the review's id does; only drop ones for an older review.
-    private func isCurrent(_ id: Int) -> Bool {
-        id > review.staleBelow && (review.id == nil || review.id == id)
-    }
+    // Each result goes to the board's review or one running in the
+    // background; anything else belongs to a review that was dropped.
 
     func received(_ p: ReviewPosition) {
-        guard isCurrent(p.review) else { return }
-        review.id = p.review
+        if receivedInBackground(p.review, { $0.evals[p.index] = p.eval }) { return }
+        guard review.id == p.review else { return }
         review.evals[p.index] = p.eval
     }
 
     func received(_ m: ReviewMove) {
-        guard isCurrent(m.review) else { return }
+        if receivedInBackground(m.review, { $0.verdicts[m.index] = m }) { return }
+        guard review.id == m.review else { return }
         review.verdicts[m.index] = m
     }
 
     func received(_ d: ReviewDone) {
-        guard isCurrent(d.review) else { return }
+        if backgroundReviews[d.review] != nil { return finishBackgroundReview(d.review, d) }
+        guard review.id == d.review else { return }
         review.summary = d
-        updateBotHistory()
+        saveShownGame()
     }
 }

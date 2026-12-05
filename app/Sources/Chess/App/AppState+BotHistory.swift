@@ -16,12 +16,6 @@ extension AppState {
         refreshSaved()
     }
 
-    /// The review finished: the kept game gets it.
-    func updateBotHistory() {
-        guard let historyID, let row = botGames.first(where: { $0.id == historyID }) else { return }
-        _ = try? store.save(snapshot, title: row.title, moves: tree.mainline.count, id: historyID, kind: .bot)
-    }
-
     func openBotGame(_ row: SavedGameRow) {
         openSaved(row)
         // It's history, not a save: ⌘S makes a save of its own.

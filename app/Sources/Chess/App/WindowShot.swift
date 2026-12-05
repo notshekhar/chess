@@ -17,6 +17,9 @@ import SwiftUI
 /// game's won or drawn ending before the settle time; CHESS_SHOT_REPLY=uci (with
 /// CHESS_SHOT_MATCH) plays that reply, then CHESS_SHOT_LOOK_BACK steps back to the
 /// start or CHESS_SHOT_PREMOVES=uci,uci queues premoves while the bot thinks; CHESS_SHOT_DEEPER presses Go deeper once the search is done;
+/// CHESS_SHOT_SWITCH_TO=other.pgn (with
+/// CHESS_SHOT_PGN) opens a second game two seconds in, goes back to the first,
+/// and waits for both reviews (CHESS_SHOT_MIDWAY shoots while they run);
 /// CHESS_SHOT_APPEARANCE=list|edit|custom
 /// opens Appearance (custom puts your last board and pieces on the board). For checking the UI from a script.
 @MainActor
@@ -38,7 +41,22 @@ enum WindowShot {
             if let pgn = env["CHESS_SHOT_PGN"] {
                 state.open(URL(fileURLWithPath: pgn))
                 await waitFor { !state.tree.mainline.isEmpty }
-                await waitFor { state.review.summary != nil || state.review.failed }
+                // Another game two seconds in, then back: the first one's review
+                // carries on in the background and comes back on screen with its progress.
+                if let second = env["CHESS_SHOT_SWITCH_TO"] {
+                    let first = state.savedID
+                    try? await Task.sleep(for: .seconds(2))
+                    state.open(URL(fileURLWithPath: second))
+                    await waitFor { state.savedID != first && state.review.id != nil }
+                    try? await Task.sleep(for: .seconds(2))
+                    if let row = state.savedGames.first(where: { $0.id == first }) { state.openSaved(row) }
+                    let back = "back on the first game: review \(state.review.id.map(String.init) ?? "-") at \(state.review.verdicts.count) moves, \(state.backgroundReviews.count) in the background"
+                    FileHandle.standardError.write(Data("chess shot: \(back)\n".utf8))
+                }
+                // CHESS_SHOT_MIDWAY shoots while the reviews are still running.
+                if env["CHESS_SHOT_MIDWAY"] == nil {
+                    await waitFor { state.backgroundReviews.isEmpty && (state.review.summary != nil || state.review.failed) }
+                }
             }
             if let link = env["CHESS_SHOT_LINK"] {
                 state.openLink(link)

@@ -22,6 +22,7 @@ extension AppState {
         let game = try await client.call("load", ["text": text], as: LoadedGame.self)
         show(game)
         if let fromBlack { flipped = fromBlack }
+        keepImported()
         withAnimation(Theme.snap) { showImport = false }
     }
 
@@ -70,6 +71,7 @@ extension AppState {
 
     /// Resets the board and everything about the last game to `game`.
     func present(_ game: LoadedGame) {
+        leaveShownGame()
         var tree = GameTree(startFen: game.startFen)
         var parent = GameTree.root
         for ply in game.plies { parent = tree.add(ply, after: parent) }

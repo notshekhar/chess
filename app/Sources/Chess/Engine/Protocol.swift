@@ -129,9 +129,13 @@ struct Idea: Codable, Equatable {
 
 struct ReviewDone: Codable {
     struct Sides: Codable { let w: Double; let b: Double }
+    /// Each side's game rating; 0 when it played too few moves to tell.
+    struct Ratings: Codable { let w: Int; let b: Int }
     let review: Int
     let accuracy: Sides
     let counts: [String: [String: Int]]
+    /// Missing from reviews saved before game ratings existed.
+    let rating: Ratings?
 }
 
 struct ReviewStarted: Codable { let review: Int }

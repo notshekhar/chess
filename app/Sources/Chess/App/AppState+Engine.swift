@@ -147,6 +147,7 @@ extension AppState {
 
     func received(_ analysis: Analysis) {
         live.keep(analysis)
+        if analysis.done { scheduleAutosave() }
         guard analysis.fen == fen, !LiveState.holds(live.analysis, against: analysis) else { return }
         live.analysis = analysis
     }

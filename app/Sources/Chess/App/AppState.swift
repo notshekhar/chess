@@ -17,9 +17,14 @@ final class AppState {
     /// Replacing the tree (a new game) resets `current` in the same change:
     /// views must never see a node id the tree doesn't have.
     var tree = GameTree(startFen: startFen) {
-        didSet { if tree.nodes[current] == nil { current = GameTree.root } }
+        didSet {
+            if tree.nodes[current] == nil { current = GameTree.root }
+            scheduleAutosave()
+        }
     }
-    var current = GameTree.root
+    var current = GameTree.root {
+        didSet { scheduleAutosave() }
+    }
     var tags: [String: String] = [:]
     var result = "*"
     var notice: String?
@@ -104,6 +109,8 @@ final class AppState {
         didSet { UserDefaults.standard.set(evalBarOnly, forKey: "evalBarOnly") }
     }
     var review = ReviewState()
+    /// Reviews of saved games still running after the board moved on, by review id.
+    var backgroundReviews: [Int: BackgroundReview] = [:]
     var showImport = false
     var importTab = ImportTab.paste
 
@@ -117,7 +124,8 @@ final class AppState {
     /// Finished bot games, kept automatically; and which of them is on the board.
     var botGames: [SavedGameRow] = []
     var historyID: Int64?
-    var justSaved = false
+    /// A save of the game on the board waiting for changes to settle (AppState+Autosave).
+    @ObservationIgnored var autosave: Task<Void, Never>?
     var showSidebar = UserDefaults.standard.object(forKey: "showSidebar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showSidebar, forKey: "showSidebar") }
     }
@@ -204,7 +212,10 @@ final class AppState {
     func first() { go(to: GameTree.root) }
     func last() { go(to: tree.line(through: current).last ?? current) }
 
-    func flip() { flipped.toggle() }
+    func flip() {
+        flipped.toggle()
+        scheduleAutosave()
+    }
 
     /// Fetches a node's legal moves (the board needs them to accept moves)
     /// and the threat its last move made, once per position.

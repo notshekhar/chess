@@ -21,7 +21,7 @@ struct TopBar: View {
             if state.following != nil { LivePill().padding(.leading, 10) }
             Spacer(minLength: 12)
             HStack(spacing: 8) {
-                SaveButton()
+                if state.shownGame == nil { SaveButton() }
                 EnginePill()
             }
         }
@@ -109,11 +109,11 @@ struct SaveButton: View {
             MainWindow.show(state)
             state.askToSave()
         } label: {
-            Label(state.justSaved ? "Saved" : "Save", systemImage: state.justSaved ? "checkmark" : "bookmark.fill")
+            Label("Save", systemImage: "bookmark.fill")
         }
         .labelStyle(.titleAndIcon)
         .buttonStyle(FlatButtonStyle(prominent: true))
-        .help(state.savedID == nil ? "Save this game and its analysis (⌘S)" : "Update the saved game (⌘S)")
+        .help("Save this game and its analysis; from then on it saves itself (⌘S)")
     }
 }
 

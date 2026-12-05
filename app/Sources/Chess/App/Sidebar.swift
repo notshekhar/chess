@@ -132,8 +132,10 @@ private struct GameItem: View {
             if hovering {
                 Button { state.deleteSaved(row) } label: { Image(systemName: "trash").font(.system(size: 10.5)) }
                     .buttonStyle(.plain).foregroundStyle(Theme.dim).help("Delete")
+            } else if let progress = state.reviewProgress(of: row.id) {
+                ReviewRing(progress: progress)
             } else {
-                Text(age(row.savedAt)).font(Theme.ui(11).monospacedDigit()).foregroundStyle(Theme.faint)
+                Text(age(row.createdAt)).font(Theme.ui(11).monospacedDigit()).foregroundStyle(Theme.faint)
             }
         }
         .padding(.horizontal, 10).frame(height: 32)
@@ -156,6 +158,26 @@ private struct GameItem: View {
         let units: [(Double, String)] = [(31_536_000, "y"), (604_800, "w"), (86_400, "d"), (3600, "h"), (60, "m")]
         for (size, suffix) in units where seconds >= size { return "\(Int(seconds / size))\(suffix)" }
         return "now"
+    }
+}
+
+/// A review under way: a ring filling with its progress and the percent beside it.
+private struct ReviewRing: View {
+    let progress: Double
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text("\(Int(progress * 100))%").font(Theme.ui(10.5).monospacedDigit()).foregroundStyle(Theme.dim)
+            ZStack {
+                Circle().stroke(Theme.raised, lineWidth: 2)
+                Circle().trim(from: 0, to: max(0.04, progress))
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(Theme.snap, value: progress)
+            }
+            .frame(width: 11, height: 11)
+        }
+        .help("Reviewing, \(Int(progress * 100))% done; it carries on when you open another game")
     }
 }
 

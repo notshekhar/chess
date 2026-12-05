@@ -35,6 +35,8 @@ final class GameStore {
     enum Kind: String { case saved, bot }
 
     /// Saves a game; with an id it overwrites that save, otherwise adds one.
+    /// `created_at` is set once, when the game is first saved; `saved_at`
+    /// moves on every save (games save themselves on every change).
     @discardableResult
     func save(_ game: SavedGame, title: String, moves: Int, id: Int64?, kind: Kind = .saved) throws -> Int64 {
         let json = String(decoding: try JSONEncoder().encode(game), as: UTF8.self)
@@ -45,17 +47,20 @@ final class GameStore {
                            [title, game.result, moves, now, json, id])
                 if db.changes > 0 { return id }
             }
-            try db.run("INSERT INTO games (title, result, moves, saved_at, data, kind) VALUES (?, ?, ?, ?, ?, ?)",
-                       [title, game.result, moves, now, json, kind.rawValue])
+            try db.run("INSERT INTO games (title, result, moves, created_at, saved_at, data, kind) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       [title, game.result, moves, now, now, json, kind.rawValue])
             return db.lastInsertID
         }
     }
 
+    /// Newest first by when each was first saved, so the list never reorders
+    /// as games save themselves.
     func list(_ kind: Kind = .saved) throws -> [SavedGameRow] {
         try withDatabase { db in
-            try db.query("SELECT id, title, result, moves, saved_at FROM games WHERE kind = ? ORDER BY saved_at DESC", [kind.rawValue]) { row in
+            try db.query("SELECT id, title, result, moves, created_at FROM games WHERE kind = ? ORDER BY created_at DESC, id DESC",
+                         [kind.rawValue]) { row in
                 SavedGameRow(id: sqlite3_column_int64(row, 0), title: columnText(row, 1), result: columnText(row, 2),
-                             moves: Int(sqlite3_column_int64(row, 3)), savedAt: Date(timeIntervalSince1970: sqlite3_column_double(row, 4)))
+                             moves: Int(sqlite3_column_int64(row, 3)), createdAt: Date(timeIntervalSince1970: sqlite3_column_double(row, 4)))
             }
         }
     }
@@ -91,17 +96,30 @@ final class GameStore {
                 at REAL NOT NULL
             )
             """)
-        try addKindColumn(db)
+        try addMissingColumns(db)
         return try body(db)
     }
 }
 
 extension GameStore {
-    /// Databases from before bot history have no kind column; every row in them was saved.
-    fileprivate func addKindColumn(_ db: Connection) throws {
+    /// Columns added since the first version, each with what older rows get.
+    /// Every row from before bot history was a save. A row from before
+    /// created_at was created no later than any row's last save from then on
+    /// (ids only grow), so it gets the earliest of those: creation order kept,
+    /// even where a resave moved saved_at.
+    private static let addedColumns: [(name: String, add: String)] = [
+        ("kind", "ALTER TABLE games ADD COLUMN kind TEXT NOT NULL DEFAULT 'saved'"),
+        ("created_at", """
+            ALTER TABLE games ADD COLUMN created_at REAL NOT NULL DEFAULT 0;
+            UPDATE games SET created_at = (SELECT MIN(later.saved_at) FROM games AS later WHERE later.id >= games.id)
+            """),
+    ]
+
+    fileprivate func addMissingColumns(_ db: Connection) throws {
         let columns = try db.query("PRAGMA table_info(games)", []) { columnText($0, 1) }
-        guard !columns.contains("kind") else { return }
-        try db.exec("ALTER TABLE games ADD COLUMN kind TEXT NOT NULL DEFAULT 'saved'")
+        for column in Self.addedColumns where !columns.contains(column.name) {
+            try db.exec(column.add)
+        }
     }
 }
 

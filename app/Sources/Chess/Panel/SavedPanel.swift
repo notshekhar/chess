@@ -48,7 +48,7 @@ private struct SavedRow: View {
             if state.savedID == row.id {
                 Text("OPEN").font(Theme.caps(9)).tracking(0.8).foregroundStyle(Theme.accentSoft)
             }
-            Text(row.savedAt, format: .relative(presentation: .named)).font(Theme.ui(11)).foregroundStyle(Theme.dim)
+            Text(row.createdAt, format: .relative(presentation: .named)).font(Theme.ui(11)).foregroundStyle(Theme.dim)
             Button { state.deleteSaved(row) } label: { Image(systemName: "trash") }
                 .buttonStyle(IconButtonStyle())
                 .opacity(hovering ? 1 : 0)

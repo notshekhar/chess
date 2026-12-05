@@ -15,6 +15,7 @@ import (
 	"github.com/notshekhar/chess/internal/engine"
 	"github.com/notshekhar/chess/internal/game"
 	"github.com/notshekhar/chess/internal/lichess"
+	"github.com/notshekhar/chess/internal/review"
 )
 
 // Version is reported to the app in hello.
@@ -32,14 +33,14 @@ type Server struct {
 	chesscom  *chesscom.Client
 	lichess   *lichess.Client
 
-	engineMu  sync.Mutex
-	liveEng   *engine.Engine
-	reviewEng *engine.Engine
-	botEng    *engine.Engine
-	botMu     sync.Mutex
+	engineMu   sync.Mutex
+	liveEng    *engine.Engine
+	reviewEngs []*engine.Engine
+	botEng     *engine.Engine
+	botMu      sync.Mutex
 
 	live       job
-	reviews    job
+	reviews    reviewQueue
 	nextReview int
 }
 
@@ -100,8 +101,15 @@ func (s *Server) dispatch(req request) (any, error) {
 	case "review":
 		return decodeAnd(req.Params, s.startReview)
 	case "cancelReview":
-		s.reviews.stop()
-		return struct{}{}, nil
+		// One review by its id; with none, every review.
+		return decodeAnd(req.Params, func(p struct{ Review int }) (any, error) {
+			if p.Review == 0 {
+				s.reviews.stop()
+			} else {
+				s.reviews.cancel(p.Review)
+			}
+			return struct{}{}, nil
+		})
 	case "bots":
 		return bot.Levels, nil
 	case "botMove":
@@ -168,14 +176,31 @@ func (s *Server) startAnalysis(p analyseParams) (any, error) {
 }
 
 func (s *Server) startReview(p reviewParams) (any, error) {
-	e, err := s.engine(&s.reviewEng, reviewThreads(), 128)
+	pool, err := s.reviewPool()
 	if err != nil {
 		return nil, err
 	}
 	s.nextReview++
 	id := s.nextReview
-	s.reviews.start(func(ctx context.Context) { runReview(ctx, e, id, p, s.out) })
+	s.reviews.add(id, func(ctx context.Context) { runReview(ctx, pool, id, p, s.out) })
 	return map[string]int{"review": id}, nil
+}
+
+// reviewPool starts the review's engines on first use: one Stockfish per
+// worker, each searching its own run of positions on one thread.
+func (s *Server) reviewPool() ([]review.Analyzer, error) {
+	if len(s.reviewEngs) == 0 {
+		s.reviewEngs = make([]*engine.Engine, reviewWorkers())
+	}
+	pool := make([]review.Analyzer, len(s.reviewEngs))
+	for i := range s.reviewEngs {
+		e, err := s.engine(&s.reviewEngs[i], 1, reviewHashMB)
+		if err != nil {
+			return nil, err
+		}
+		pool[i] = e
+	}
+	return pool, nil
 }
 
 // engine starts the process behind slot on first use.
@@ -201,14 +226,21 @@ func (s *Server) close() {
 	s.reviews.stop()
 	s.engineMu.Lock()
 	defer s.engineMu.Unlock()
-	for _, e := range []*engine.Engine{s.liveEng, s.reviewEng, s.botEng} {
+	for _, e := range append([]*engine.Engine{s.liveEng, s.botEng}, s.reviewEngs...) {
 		if e != nil {
 			e.Close()
 		}
 	}
 }
 
-// Half the cores for the board, a quarter for the review: both stay
-// responsive and the Mac keeps headroom for the UI.
-func liveThreads() int   { return max(1, runtime.NumCPU()/2) }
-func reviewThreads() int { return max(1, runtime.NumCPU()/4) }
+// Half the cores for the board; the review gets one single-threaded engine
+// per worker. Both stay responsive and the Mac keeps headroom for the UI.
+func liveThreads() int { return max(1, runtime.NumCPU()/2) }
+
+// Five engines: at depth 16 they review an 85-ply game in 15.5 s on a
+// 10-core Mac against 40.5 s for one two-thread engine, and eight only get
+// it to 13.6 s. Fewer on a Mac with fewer cores.
+func reviewWorkers() int { return max(1, min(5, runtime.NumCPU()/2)) }
+
+// reviewHashMB per review engine: each holds only its own run of positions.
+const reviewHashMB = 64

@@ -98,6 +98,10 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   puzzle, and a rumble on the Force
   Touch trackpad (five quick pulses; macOS plays them only while a finger
   rests on the trackpad). The board itself never shakes.
+- **Saving**: imported games (pasted, opened, chess.com, Lichess) are saved
+  as they come in, and a saved or bot game saves itself from then on (moves,
+  variations, analysis, the review, where you were), so only a game never
+  saved has a Save button.
 - **⌘S** asks for a name (a chess.com game suggests "vs <opponent>"),
   then saves the game as it stands to `~/.chess/games.sqlite`: every
   variation, the move you're on, the review (finished or not) and every
@@ -164,6 +168,18 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   promotion › castle › capture › move), a run-up and landing for brilliant
   moves, game start on load, and a warning when a clock drops to 20 s.
 - **Eval bar** beside the board, from the live engine (or the review).
+- **Review**: each side's accuracy and a **game rating**, the rating that
+  game's play looks like. It's a model fitted on 92,517 rated lichess games
+  (accuracy, centipawn loss and game length, one model per time control);
+  on games it wasn't fitted on it's off by about 200 points on average, so
+  read it as a rough guide. The review searches every position to depth 18
+  on five Stockfish engines at once: an 85-ply game takes about 27 s.
+  **Review again** (↻ on the card) reruns it.
+- **Reviews run in the background**: open another game and a saved game's
+  review carries on; the games list shows a ring and percent on every game
+  being reviewed, and opening one again shows its review where it's got to.
+  Finished reviews are written into their game. Reviews take turns, the one
+  you asked for last going next.
 - **Stockfish card**: eval, depth (stops at 18, **Go deeper** takes it to 20, keeping the depth-18 lines up while Stockfish, which can only restart a search, climbs back past them), 1–5
   lines, on/off.
 - **Game card** (loaded games): who won and how, the eval graph with notable

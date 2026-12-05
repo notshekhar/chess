@@ -71,7 +71,7 @@ struct QuickBoard: View {
             Button { state.flip() } label: { Image(systemName: "arrow.up.arrow.down") }
                 .buttonStyle(RoundButtonStyle(size: 30)).help("Flip the board")
             Spacer()
-            SaveButton()
+            if state.shownGame == nil { SaveButton() }
         }
     }
 

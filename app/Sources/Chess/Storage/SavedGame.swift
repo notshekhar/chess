@@ -33,6 +33,14 @@ struct SavedGame: Codable {
     let thinkTimes: [Int: Double]?
 }
 
+extension SavedGame {
+    /// The same game with another review, for a review that finished in the background.
+    func with(review: Review) -> SavedGame {
+        SavedGame(startFen: startFen, entries: entries, current: current, tags: tags, result: result,
+                  flipped: flipped, review: review, analyses: analyses, thinkTimes: thinkTimes)
+    }
+}
+
 extension GameTree {
     /// The tree as saved entries, oldest first.
     var entries: [SavedGame.Entry] {
@@ -61,5 +69,6 @@ struct SavedGameRow: Identifiable, Equatable {
     let title: String
     let result: String
     let moves: Int
-    let savedAt: Date
+    /// When the game was first saved.
+    let createdAt: Date
 }

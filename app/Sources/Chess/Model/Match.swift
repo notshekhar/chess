@@ -54,6 +54,8 @@ struct Match: Equatable {
     var tip = GameTree.root
     var botMoves = 0
     var outcome: Outcome?
+    /// The game-over card was closed (or Review chosen).
+    var cardDismissed = false
 
     struct Outcome: Equatable {
         let result: String       // "1-0", "0-1", "1/2-1/2"

@@ -2,13 +2,23 @@ import SwiftUI
 
 /// Board colours: taketaketake.com's themes, already darkened the way the
 /// site does for dark mode (their OKLCH lightness shift, computed once).
-struct BoardTheme: Identifiable, Equatable {
+struct BoardTheme: Identifiable, Equatable, Codable {
     let id: String
     let label: String
-    let light: Color
-    let dark: Color
-    let moveOnLight: Color
-    let moveOnDark: Color
+    /// Colours as 0xRRGGBB, so a theme of your own saves as plain JSON.
+    let lightHex: UInt32
+    let darkHex: UInt32
+    let moveOnLightHex: UInt32
+    let moveOnDarkHex: UInt32
+
+    var light: Color { Color(hex: lightHex) }
+    var dark: Color { Color(hex: darkHex) }
+    var moveOnLight: Color { Color(hex: moveOnLightHex) }
+    var moveOnDark: Color { Color(hex: moveOnDarkHex) }
+
+    /// Themes you made carry this prefix; the built-in ones can't be deleted.
+    static let customPrefix = "custom-"
+    var isCustom: Bool { id.hasPrefix(Self.customPrefix) }
 
     func square(_ index: Int) -> Color { isLight(index) ? light : dark }
     func move(_ index: Int) -> Color { isLight(index) ? moveOnLight : moveOnDark }
@@ -17,17 +27,17 @@ struct BoardTheme: Identifiable, Equatable {
 
     func isLight(_ index: Int) -> Bool { (index / 8 + index % 8) % 2 == 1 }
 
-    static let royal = BoardTheme(id: "royal", label: "Royal", light: Color(hex: 0xADAFE0), dark: Color(hex: 0x5C44D9),
-                                  moveOnLight: Color(hex: 0xE797ED), moveOnDark: Color(hex: 0xE980F1))
-    static let original = BoardTheme(id: "original", label: "Original", light: Color(hex: 0xB0A5CB), dark: Color(hex: 0x8472AC),
-                                     moveOnLight: Color(hex: 0xBBB1FF), moveOnDark: Color(hex: 0x9F90FF))
-    static let coffeehouse = BoardTheme(id: "coffeehouse", label: "Coffeehouse", light: Color(hex: 0xC9AF8A), dark: Color(hex: 0x9E6C47),
-                                        moveOnLight: Color(hex: 0x5F8F3C), moveOnDark: Color(hex: 0x507B2E))
-    static let noir = BoardTheme(id: "noir", label: "Noir", light: Color(hex: 0xC9C9C9), dark: Color(hex: 0x555555),
-                                 moveOnLight: Color(hex: 0xB6ADF1), moveOnDark: Color(hex: 0xA79AF1))
+    static let royal = BoardTheme(id: "royal", label: "Royal", lightHex: 0xADAFE0, darkHex: 0x5C44D9,
+                                  moveOnLightHex: 0xE797ED, moveOnDarkHex: 0xE980F1)
+    static let original = BoardTheme(id: "original", label: "Original", lightHex: 0xB0A5CB, darkHex: 0x8472AC,
+                                     moveOnLightHex: 0xBBB1FF, moveOnDarkHex: 0x9F90FF)
+    static let coffeehouse = BoardTheme(id: "coffeehouse", label: "Coffeehouse", lightHex: 0xC9AF8A, darkHex: 0x9E6C47,
+                                        moveOnLightHex: 0x5F8F3C, moveOnDarkHex: 0x507B2E)
+    static let noir = BoardTheme(id: "noir", label: "Noir", lightHex: 0xC9C9C9, darkHex: 0x555555,
+                                 moveOnLightHex: 0xB6ADF1, moveOnDarkHex: 0xA79AF1)
 
-    static let all = [royal, original, coffeehouse, noir]
-    static func named(_ id: String?) -> BoardTheme { all.first { $0.id == id } ?? royal }
+    /// The themes that ship; yours are added after them (AppState.boardThemes).
+    static let builtIn = [royal, original, coffeehouse, noir]
 }
 
 /// Colours the site uses on top of any theme.

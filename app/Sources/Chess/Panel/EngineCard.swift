@@ -37,7 +37,15 @@ struct EngineCard: View {
                 }
             }
             Spacer(minLength: 0)
-            LineCountMenu()
+            if state.live.enabled {
+                LineCountMenu()
+            } else {
+                HStack(spacing: 6) {
+                    Text("Eval bar").font(Theme.ui(11, .medium)).foregroundStyle(Theme.dim)
+                    Switch(isOn: Binding(get: { state.evalBarOnly }, set: { state.setEvalBarOnly($0) }))
+                }
+                .help("Keep the eval bar moving with the engine off: no lines, no arrows (⇧⌘B)")
+            }
             Switch(isOn: Binding(get: { state.live.enabled }, set: { state.setEngine($0) }))
                 .help("Engine on/off (Space)")
         }
@@ -52,7 +60,10 @@ struct EngineCard: View {
 
     private var depthText: String {
         if let over = state.position?.status, !over.isEmpty { return over.capitalized }
-        guard let depth = state.liveDepth else { return state.live.enabled ? "Thinking…" : "Off" }
+        guard let depth = state.liveDepth else {
+            if state.live.enabled { return "Thinking…" }
+            return state.engineRunning ? "Off · bar only" : "Off"
+        }
         return "Depth \(depth)"
     }
 

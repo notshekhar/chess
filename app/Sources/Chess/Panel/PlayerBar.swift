@@ -22,7 +22,7 @@ struct PlayerBar: View {
                 CapturedRow(captures: Captures(fen: state.fen), white: white)
             }
             Spacer()
-            ClockFace(white: white)
+            if state.puzzle == nil { ClockFace(white: white) }
         }
         .frame(height: 36)
     }

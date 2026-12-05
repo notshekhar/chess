@@ -19,6 +19,9 @@ struct BoardView: View {
             PiecesLayer(geometry: geometry, drag: drag)
             if let celebration = state.celebration { BrilliantDimLayer(geometry: geometry, celebration: celebration) }
             ArrowsLayer(geometry: geometry, preview: preview)
+            if let celebration = state.celebration {
+                BoardStamp(celebration: celebration, boardSize: size).frame(width: size, height: size)
+            }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))

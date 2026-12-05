@@ -9,6 +9,38 @@ struct BrilliantCelebration: Equatable {
     let from: Int
     let to: Int
     let start: Date
+    /// The wave's colour: brilliant's teal, green for a solved puzzle, gold for a checkmate.
+    var wash = Wash.brilliant
+
+    enum Wash {
+        case brilliant, solved, checkmate, draw, great
+
+        /// A great move lights the squares around it, leaving the rest of the board as it is.
+        var dims: Bool { self != .great }
+        /// How far (in squares) a great move's wave carries; the others cross the whole board.
+        var reach: Double? { self == .great ? 2.4 : nil }
+
+        /// The tint on light squares and on dark ones.
+        var light: Color {
+            switch self {
+            case .brilliant: BrilliantCelebration.lightTint
+            case .solved: Color(hex: 0x4DDB93)
+            case .checkmate: Color(hex: 0xF7C65C)
+            case .draw: Color(hex: 0xC9C6D6)
+            case .great: Color(hex: 0xA2A1FF)
+            }
+        }
+
+        var dark: Color {
+            switch self {
+            case .brilliant: BrilliantCelebration.darkTint
+            case .solved: Color(hex: 0x14B866)
+            case .checkmate: Color(hex: 0xE0A22E)
+            case .draw: Color(hex: 0x8D89A0)
+            case .great: Color(hex: 0x8A7DFF)
+            }
+        }
+    }
 
     // The site's timeline, in seconds from the start of the move.
     static let fadeIn = 0.24
@@ -68,15 +100,19 @@ struct BrilliantCelebration: Equatable {
 
     /// The black veil over a square: fades in with the move, lifts as the wave arrives.
     func dim(_ square: Int, at t: TimeInterval, corridor: Set<Int>) -> Double {
-        guard !corridor.contains(square) else { return 0 }
+        guard wash.dims, !corridor.contains(square) else { return 0 }
         let dimIn = easeInOutCubic(min(max(t / Self.fadeIn, 0), 1))
         let lit = easeOutCubic(min(max(waveTime(square, at: t) / Self.attackMs, 0), 1))
         return dimIn * (1 - lit) * Self.dimMax * intensity(at: t)
     }
 
-    /// The teal on a square as the wave passes; only squares of the landing square's colour light.
+    /// The tint on a square as the wave passes: only squares of the landing
+    /// square's colour light, except a great move's short wave, which lights
+    /// every square it reaches.
     func wave(_ square: Int, at t: TimeInterval) -> Double {
-        let sameColour = (square % 8 + square / 8) % 2 == (to % 8 + to / 8) % 2
+        let df = Double(square % 8 - to % 8), dr = Double(square / 8 - to / 8)
+        if let reach = wash.reach, (df * df + dr * dr).squareRoot() > reach { return 0 }
+        let sameColour = wash.reach != nil || (square % 8 + square / 8) % 2 == (to % 8 + to / 8) % 2
         guard sameColour, square != to, square != from, (t - Self.touchdown) * 1000 < Self.glowEndMs else { return 0 }
         let u = waveTime(square, at: t)
         let attack = easeOutCubic(min(max(u / Self.attackMs, 0), 1))
@@ -119,7 +155,7 @@ struct BrilliantWaveLayer: View {
                 for square in 0..<64 {
                     let alpha = celebration.wave(square, at: t)
                     guard alpha > 0.001 else { continue }
-                    let tint = state.theme.isLight(square) ? BrilliantCelebration.lightTint : BrilliantCelebration.darkTint
+                    let tint = state.theme.isLight(square) ? celebration.wash.light : celebration.wash.dark
                     context.fill(Path(rect(square)), with: .color(tint.opacity(alpha)))
                 }
             }

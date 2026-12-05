@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// `CHESS_SHOT=out.png [CHESS_SHOT_PGN=game.pgn] [CHESS_SHOT_PLY=n] [CHESS_SHOT_FLIGHT_MS=ms] [CHESS_SHOT_CHESSCOM=user] [CHESS_SHOT_SELECT=e2] Chess`:
 /// load the game, wait for the review, step to ply n (or list a chess.com
@@ -10,7 +11,11 @@ import AppKit
 /// temp folder). CHESS_SHOT_BOTS opens the bot picker; CHESS_SHOT_MATCH=bot
 /// starts a 1+0 game against that bot with you as Black, and shoots after
 /// the settle time; CHESS_SHOT_LINK=url opens a game link (following it if
-/// live). For checking the UI from a script.
+/// live). CHESS_SHOT_PUZZLES opens puzzles; CHESS_SHOT_PUZZLE_SOLVE=n then
+/// plays the next n solution moves. CHESS_SHOT_QUICK=path also draws the
+/// menu bar's board to that file; CHESS_SHOT_ENDING=win|draw plays a bot
+/// game's won or drawn ending before the settle time; CHESS_SHOT_APPEARANCE=list|edit|custom
+/// opens Appearance (custom puts your last board and pieces on the board). For checking the UI from a script.
 @MainActor
 enum WindowShot {
     private static let settle: Duration = .seconds(3)
@@ -57,7 +62,8 @@ enum WindowShot {
                 try? await Task.sleep(for: .milliseconds(300))
                 state.forward()
                 try? await Task.sleep(for: .milliseconds(flightMS))
-                let saved = save(to: URL(fileURLWithPath: out))
+                if let quick = env["CHESS_SHOT_QUICK"] { _ = saveQuickBoard(state, to: URL(fileURLWithPath: quick)) }
+            let saved = save(to: URL(fileURLWithPath: out))
                 FileHandle.standardError.write(Data("chess shot: \(saved ? out : "failed") · flight \(state.hero?.style == nil ? "none" : "\(state.hero!.style)") · celebration \(state.celebration != nil)\n".utf8))
                 NSApp.terminate(nil)
                 return
@@ -72,11 +78,31 @@ enum WindowShot {
                 state.openBotPicker()
                 await waitFor { !state.bots.isEmpty }
             }
+            // Restored before quitting: the switch is saved in the user's defaults.
+            let barBefore = state.evalBarOnly
+            if env["CHESS_SHOT_EVALBAR"] != nil { state.setEvalBarOnly(true) }
             if let bot = env["CHESS_SHOT_MATCH"] {
                 state.botChoice = bot
                 state.clockChoice = MatchClock(minutes: 1, increment: 0)
                 state.colourChoice = .black
                 state.startMatch()
+            }
+            // Restored before quitting, like the eval bar: the picks are saved in the user's defaults.
+            let looksBefore = (state.theme, state.pieceSet, state.soundSet)
+            if let look = env["CHESS_SHOT_APPEARANCE"] { await showAppearance(look, state) }
+            if env["CHESS_SHOT_PUZZLES"] != nil {
+                state.openPuzzles()
+                await waitFor { state.puzzle?.phase == .solving }
+                for _ in 0..<(env["CHESS_SHOT_PUZZLE_SOLVE"].flatMap(Int.init) ?? 0) {
+                    guard let session = state.puzzle, let uci = session.expected else { break }
+                    state.play(uci)
+                    await waitFor { state.puzzle.map { $0.isOver || ($0.phase == .solving && $0.step > session.step) } ?? true }
+                }
+            }
+            switch env["CHESS_SHOT_ENDING"] {
+            case "win": state.throwConfetti(after: 0)
+            case "draw": state.celebrateDraw()
+            default: break
             }
             if let square = env["CHESS_SHOT_SELECT"] {
                 try? await Task.sleep(for: .milliseconds(400))
@@ -84,9 +110,26 @@ enum WindowShot {
             }
             try? await Task.sleep(for: env["CHESS_SHOT_SETTLE_MS"].flatMap(Int.init).map { .milliseconds($0) } ?? settle)
             if let name = env["CHESS_SHOT_SAVE"] { state.saveGame(named: name) }
+            if let quick = env["CHESS_SHOT_QUICK"] { _ = saveQuickBoard(state, to: URL(fileURLWithPath: quick)) }
             let saved = save(to: URL(fileURLWithPath: out))
             FileHandle.standardError.write(Data("chess shot: \(saved ? out : "failed") · engine \(state.engineName ?? state.engineProblem ?? "-") · plies \(state.tree.mainline.count) · reviewed \(state.review.verdicts.count) · stored searches \(state.live.finished.count) · depth \(state.liveDepth.map(String.init) ?? "-") · nodes \(state.live.analysis?.nodes ?? 0)\(matchLine(state)) · following \(state.following != nil)\n".utf8))
+            state.evalBarOnly = barBefore
+            (state.theme, state.pieceSet, state.soundSet) = looksBefore
             NSApp.terminate(nil)
+        }
+    }
+
+    /// Opens Appearance: "list", "edit" (a new board) or "custom" (your last board and pieces in use).
+    private static func showAppearance(_ look: String, _ state: AppState) async {
+        state.open(.appearance)
+        // Changed once the panel is up, as a click would; in the same update the tiles draw stale.
+        try? await Task.sleep(for: .milliseconds(600))
+        switch look {
+        case "edit": state.editingBoard = BoardEditor.blank(from: state.theme)
+        case "custom":
+            if let board = state.customBoards.last { state.theme = board }
+            if let pieces = state.pieceSets.last { state.pieceSet = pieces }
+        default: break
         }
     }
 
@@ -96,8 +139,26 @@ enum WindowShot {
     }
 
     static func save(to url: URL) -> Bool {
-        guard let view = NSApp.windows.first(where: { $0.title == MainWindow.title })?.contentView,
-              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        guard let view = NSApp.windows.first(where: { $0.title == MainWindow.title })?.contentView else { return false }
+        return write(view, to: url)
+    }
+
+    /// The menu bar's board, drawn in a window of its own off screen.
+    private static func saveQuickBoard(_ state: AppState, to url: URL) -> Bool {
+        let host = NSHostingView(rootView: QuickBoard().environment(state))
+        host.frame.size = host.fittingSize
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
+        window.orderBack(nil)
+        host.layoutSubtreeIfNeeded()
+        host.display()
+        defer { window.orderOut(nil) }
+        return write(host, to: url)
+    }
+
+    private static func write(_ view: NSView, to url: URL) -> Bool {
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]) else { return false }
         return (try? png.write(to: url)) != nil

@@ -39,6 +39,8 @@ struct MatchCard: View {
                 .labelStyle(.titleAndIcon).buttonStyle(FlatButtonStyle())
         } else {
             HStack(spacing: 6) {
+                Button { state.reviewBotGame() } label: { Image(systemName: "magnifyingglass") }
+                    .buttonStyle(FlatButtonStyle()).help("Review the game from the first move")
                 Button { state.rematch() } label: { Image(systemName: "arrow.counterclockwise") }
                     .buttonStyle(FlatButtonStyle(prominent: true)).help("Rematch")
                 Button { state.openBotPicker() } label: { Image(systemName: "person.2.fill") }

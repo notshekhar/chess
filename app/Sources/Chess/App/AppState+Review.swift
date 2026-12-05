@@ -63,5 +63,6 @@ extension AppState {
     func received(_ d: ReviewDone) {
         guard isCurrent(d.review) else { return }
         review.summary = d
+        updateBotHistory()
     }
 }

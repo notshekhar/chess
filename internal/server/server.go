@@ -106,6 +106,10 @@ func (s *Server) dispatch(req request) (any, error) {
 		return bot.Levels, nil
 	case "botMove":
 		return decodeAnd(req.Params, s.botMove)
+	case "puzzleNext":
+		return decodeAnd(req.Params, nextPuzzle)
+	case "puzzleDaily":
+		return decodeAnd(req.Params, dailyPuzzle)
 	case "chesscomGames":
 		return decodeAnd(req.Params, func(p struct {
 			Username string

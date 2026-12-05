@@ -1,9 +1,10 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The one window: the top bar, then the board column (players, board, eval
-/// bar) beside the cards column (engine, game, moves, navigation), sized so
-/// the board is as big as the height allows.
+/// The one window, laid out like loop's desktop app: the top strip across,
+/// then the rail, the games panel, and the board column (players, board,
+/// eval bar) beside the cards column, sized so the board is as big as the
+/// height allows.
 struct ContentView: View {
     @Environment(AppState.self) private var state
 
@@ -12,12 +13,13 @@ struct ContentView: View {
     private static let playerBars: CGFloat = 2 * (36 + 10)
 
     var body: some View {
-        HStack(spacing: 0) {
-            if state.showSidebar {
-                Sidebar().transition(.move(edge: .leading))
-            }
-            VStack(spacing: 0) {
-                TopBar()
+        VStack(spacing: 0) {
+            TopBar()
+            HStack(spacing: 0) {
+                Rail()
+                if state.showSidebar {
+                    Sidebar().transition(.move(edge: .leading).combined(with: .opacity))
+                }
                 GeometryReader { proxy in
                     let board = boardSize(in: proxy.size)
                     HStack(alignment: .top, spacing: Self.gap) {
@@ -36,6 +38,8 @@ struct ContentView: View {
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in dropFile(providers) }
         .animation(Theme.snap, value: state.showImport)
         .animation(Theme.snap, value: state.showBotPicker)
+        .animation(Theme.snap, value: state.showPuzzles)
+        .animation(Theme.snap, value: state.showAppearance)
         .animation(Theme.snap, value: state.savePrompt == nil)
         .animation(Theme.snap, value: state.notice)
         .preferredColorScheme(.dark)
@@ -52,6 +56,11 @@ struct ContentView: View {
             PlayerBar(white: state.flipped)
             HStack(spacing: 10) {
                 BoardView(size: board)
+                    .overlay { PuzzleSolvedCard() }
+                    .overlay {
+                        if let start = state.confetti { Confetti(start: start) }
+                    }
+                    .overlay { GameOverCard() }
                 EvalBar(height: board)
             }
             PlayerBar(white: !state.flipped)
@@ -60,8 +69,12 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var cardsColumn: some View {
-        if state.showBotPicker {
+        if state.showAppearance {
+            AppearancePanel().transition(.opacity)
+        } else if state.showBotPicker {
             BotPicker().transition(.opacity)
+        } else if state.showPuzzles {
+            PuzzlePanel().transition(.opacity)
         } else {
             analysisCards
         }

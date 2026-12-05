@@ -56,10 +56,25 @@ extension AppState {
         return a.depth
     }
 
+    /// Whether Stockfish searches the board: with the engine on, or quietly
+    /// for the eval bar alone. Never during an unsolved puzzle: the bar would
+    /// give the answer away.
+    var engineRunning: Bool {
+        if let puzzle, !puzzle.isOver { return false }
+        return live.enabled || evalBarOnly
+    }
+
+    /// The bar-only search's score for the board, when the engine itself is off.
+    private var quietScore: Score? {
+        guard !live.enabled, engineRunning, let a = live.analysis, a.fen == fen else { return nil }
+        return a.lines.first?.score
+    }
+
     /// What the eval bar shows: the live engine, else the review, else the last known score.
     var barScore: Score {
         if position?.status == "checkmate" { return Score(cp: position!.whiteToMove ? -32000 : 32000, mate: 0) }
         if let top = liveLines.first { return top.score }
+        if let quietScore { return quietScore }
         if let reviewed = reviewEval(at: current) { return reviewed }
         if position?.isOver == true { return .even }
         return live.analysis?.lines.first?.score ?? .even
@@ -72,7 +87,7 @@ extension AppState {
     }
 
     func restartAnalysis() {
-        guard live.enabled, engineName != nil else { return }
+        guard engineRunning, engineName != nil else { return }
         live.depthLimit = LiveState.baseDepth
         analyse()
     }
@@ -87,7 +102,18 @@ extension AppState {
 
     func setEngine(_ on: Bool) {
         live.enabled = on
-        if on { restartAnalysis() } else { client.fire("stop") }
+        refreshSearch()
+    }
+
+    /// The eval bar keeps moving with the engine off (a bot game, say).
+    func setEvalBarOnly(_ on: Bool) {
+        evalBarOnly = on
+        refreshSearch()
+    }
+
+    /// Starts or stops the search to match the switches.
+    private func refreshSearch() {
+        if engineRunning { restartAnalysis() } else { client.fire("stop") }
     }
 
     func setLineCount(_ n: Int) {
@@ -97,16 +123,18 @@ extension AppState {
 
     /// Searches the board's position, unless a finished search already answers it.
     private func analyse() {
-        guard live.enabled else { return }
+        guard engineRunning else { return }
+        // The bar needs only the best line.
+        let lines = live.enabled ? live.lineCount : 1
         let done = live.finished[fen]
-        if LiveState.reusable(done, depth: live.depthLimit, lines: live.lineCount, legalMoves: position?.legal.count) {
+        if LiveState.reusable(done, depth: live.depthLimit, lines: lines, legalMoves: position?.legal.count) {
             client.fire("stop")
             live.analysis = done
             return
         }
         // Show what's known while the engine carries on.
         if let done { live.analysis = done }
-        client.fire("analyse", ["fen": fen, "multipv": live.lineCount, "depth": live.depthLimit])
+        client.fire("analyse", ["fen": fen, "multipv": lines, "depth": live.depthLimit])
     }
 
     func received(_ analysis: Analysis) {

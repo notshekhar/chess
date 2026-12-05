@@ -34,16 +34,23 @@ final class SoundPlayer {
     private var players: [Sound: AVAudioPlayer] = [:]
     private var pending: DispatchWorkItem?
 
-    init() {
-        guard let folder = Self.folder() else { return }
+    init(set: SoundSet = .builtIn) { use(set) }
+
+    /// Loads a set: its own file for each everyday sound it has, the built-in
+    /// file for everything else (always for the brilliant and cinematic sounds).
+    func use(_ set: SoundSet) {
+        let builtIn = Self.folder()
+        players = [:]
         for sound in Sound.allCases {
-            let url = folder.appendingPathComponent(sound.rawValue + ".wav")
-            if let player = try? AVAudioPlayer(contentsOf: url) {
-                player.prepareToPlay()
-                players[sound] = player
-            }
+            guard let url = set.file(for: sound) ?? builtIn?.appendingPathComponent(sound.rawValue + ".wav"),
+                  let player = try? AVAudioPlayer(contentsOf: url) else { continue }
+            player.prepareToPlay()
+            players[sound] = player
         }
     }
+
+    /// Where a sound is being played from, for the Appearance panel and the self-check.
+    func source(of sound: Sound) -> URL? { players[sound]?.url }
 
     /// How many of the sounds were found and decoded.
     var loadedCount: Int { players.count }

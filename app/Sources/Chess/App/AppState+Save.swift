@@ -32,6 +32,7 @@ extension AppState {
     func refreshSaved() {
         do {
             savedGames = try store.list()
+            botGames = try store.list(.bot)
         } catch {
             notice = error.localizedDescription
         }
@@ -48,6 +49,7 @@ extension AppState {
         showImport = false
     }
 
+    /// Deletes a save or a kept bot game: both are rows of the same table.
     func deleteSaved(_ row: SavedGameRow) {
         do {
             try store.delete(row.id)
@@ -58,12 +60,13 @@ extension AppState {
             savedID = nil
             savedTitle = nil
         }
+        if historyID == row.id { historyID = nil }
         refreshSaved()
     }
 
     /// Everything worked out so far: the tree, the review (finished or not)
     /// every finished engine search and the think times of moves played here.
-    private var snapshot: SavedGame {
+    var snapshot: SavedGame {
         let reviewed = review.nodes.isEmpty ? nil
             : SavedGame.Review(nodes: review.nodes, evals: review.evals, verdicts: review.verdicts, summary: review.summary)
         return SavedGame(startFen: tree[GameTree.root].fen, entries: tree.entries, current: current,

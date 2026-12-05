@@ -20,6 +20,8 @@ enum SelfCheck {
         soundsFollowTheSite()
         flightsFollowTheSite()
         savedGamesRoundTrip()
+        puzzlesKeepScore()
+        appearanceSetsWork()
         finishedSearchesAreReused()
         print(failures == 0 ? "selfcheck: ok" : "selfcheck: \(failures) failed")
         return failures == 0 ? 0 : 1
@@ -132,7 +134,7 @@ enum SelfCheck {
         check(loaded == Sound.allCases.count, "sounds loaded: \(loaded) of \(Sound.allCases.count)")
     }
 
-    /// The slam and spin curves at their key moments, from the site's timings.
+    /// The slam and glide curves at their key moments, from the site's timings.
     static func flightsFollowTheSite() {
         let slam = HeroMove(pieceID: 0, from: Square.index("g5"), to: Square.index("f7"), style: .slam, start: Date())
         let start = slam.pose(at: 0), hang = slam.pose(at: 0.5), landed = slam.pose(at: slam.landing)
@@ -140,8 +142,14 @@ enum SelfCheck {
         check(abs(hang.travel - 0.92) < 1e-6 && hang.lift >= 0.9 && abs(hang.scale - 1.13) < 1e-6, "slam hangs at 92%, lifted, 1.13×")
         check(landed.travel == 1 && landed.lift == 0, "slam lands on its square")
         check(slam.pose(at: 0.76).scale < 0.9, "slam squashes after landing")
-        let spin = HeroMove(pieceID: 0, from: Square.index("a1"), to: Square.index("h1"), style: .spin, start: Date())
-        check(abs(abs(spin.pose(at: spin.landing - 0.0001).rotation) - 2 * .pi) < 0.01, "spin turns once")
+        let glide = HeroMove(pieceID: 0, from: Square.index("a1"), to: Square.index("h1"), style: .glide, start: Date())
+        let top = glide.pose(at: glide.landing / 2)
+        check(top.lift > 0.25 && top.scale > 1.05 && glide.pose(at: glide.landing).travel == 1, "a great move glides in a low arc and lands")
+        let great = BrilliantCelebration(from: Square.index("b1"), to: Square.index("c3"), start: .now, wash: .great)
+        let afterLanding = BrilliantCelebration.touchdown + 0.2
+        check(great.wave(Square.index("d4"), at: afterLanding) > 0.3 && great.wave(Square.index("h8"), at: afterLanding + 0.6) == 0
+              && great.dim(Square.index("h8"), at: afterLanding, corridor: great.corridor) == 0,
+              "a great move's violet wave stays near it and nothing dims")
         let rook = BrilliantCelebration(from: Square.index("h1"), to: Square.index("h8"), start: .now)
         check(rook.corridor.count == 8, "a rook's whole file stays lit")
         let knight = BrilliantCelebration(from: Square.index("g1"), to: Square.index("f3"), start: .now)
@@ -179,6 +187,89 @@ enum SelfCheck {
         check(rows.count == 1 && rows[0].title == "A vs B again", "saving again updates the same game")
         try? store.delete(id)
         check(((try? store.list()) ?? []).isEmpty, "delete removes it")
+        let bot = try? store.save(game, title: "Won vs Club", moves: 2, id: nil, kind: .bot)
+        check(((try? store.list()) ?? []).isEmpty && ((try? store.list(.bot)) ?? []).map(\.id) == [bot].compactMap { $0 },
+              "bot games keep to their own list")
+        check(AppState.historyTitle("You won by checkmate", bot: "Club") == "Won vs Club"
+              && AppState.historyTitle("Club won on time", bot: "Club") == "Lost vs Club"
+              && AppState.historyTitle("Draw by stalemate", bot: "Club") == "Drew vs Club", "bot game titles")
+        oldDatabaseGainsKinds()
+    }
+
+    /// A games.sqlite from before bot history (no kind column) opens, and its games stay saved games.
+    static func oldDatabaseGainsKinds() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chess-selfcheck-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard let old = try? Connection(path: folder.appendingPathComponent("games.sqlite").path),
+              (try? old.exec("""
+                  CREATE TABLE games (id INTEGER PRIMARY KEY, title TEXT NOT NULL, result TEXT NOT NULL,
+                      moves INTEGER NOT NULL, saved_at REAL NOT NULL, data TEXT NOT NULL);
+                  INSERT INTO games (title, result, moves, saved_at, data) VALUES ('Old one', '1-0', 3, 0, '{}');
+                  """)) != nil else { return check(false, "old database made") }
+        let rows = (try? GameStore(folder: folder).list()) ?? []
+        check(rows.map(\.title) == ["Old one"], "an old database's games stay saved games: \(rows)")
+    }
+
+    /// Your boards save and load; a piece folder needs all twelve pieces; a
+    /// sound set replaces only the everyday sounds, never the brilliant ones (temp folder).
+    static func appearanceSetsWork() {
+        let fm = FileManager.default
+        let home = fm.temporaryDirectory.appendingPathComponent("chess-selfcheck-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: home) }
+        let store = AppearanceStore(home: home)
+        let board = BoardTheme(id: "custom-x", label: "Mine", lightHex: 0xEEEED2, darkHex: 0x769656, moveOnLightHex: 1, moveOnDarkHex: 2)
+        try? store.saveBoards([board])
+        check(store.boards() == [board] && board.isCustom && !BoardTheme.royal.isCustom, "a board of your own saves and loads")
+        check(HexColour.parse("#abc") == 0xAABBCC && HexColour.parse("769656") == 0x769656 && HexColour.parse("#12345") == nil
+              && HexColour.format(0x5C44D9) == "#5C44D9", "hex colours read and print")
+
+        let pieces = home.appendingPathComponent("picked/Wood")
+        try? fm.createDirectory(at: pieces, withIntermediateDirectories: true)
+        for code in PieceSet.codes.dropLast() { fm.createFile(atPath: pieces.appendingPathComponent("\(code).svg").path, contents: Data(PieceArt.svg[code]!.utf8)) }
+        check((try? store.importPieces(from: pieces)) == nil, "a piece folder missing bP is refused")
+        fm.createFile(atPath: pieces.appendingPathComponent("bP.svg").path, contents: Data(PieceArt.svg["bP"]!.utf8))
+        let set = try? store.importPieces(from: pieces)
+        check(set?.name == "Wood" && store.pieceSets().map(\.name) == ["Wood"] && set?.source("wK") != nil, "a full piece folder is copied in")
+        check((try? store.importPieces(from: pieces))?.name == "Wood 2", "a second copy gets its own name")
+
+        let builtIn = SoundPlayer()
+        guard let capture = builtIn.source(of: .capture), let brilliant = builtIn.source(of: .brilliant) else {
+            return check(false, "built-in sounds found")
+        }
+        let sounds = home.appendingPathComponent("picked/Clicky")
+        try? fm.createDirectory(at: sounds, withIntermediateDirectories: true)
+        check((try? store.importSounds(from: sounds)) == nil, "an empty sound folder is refused")
+        for name in ["move", "brilliant"] { try? fm.copyItem(at: capture, to: sounds.appendingPathComponent("\(name).wav")) }
+        guard let soundSet = try? store.importSounds(from: sounds) else { return check(false, "a sound folder is copied in") }
+        let player = SoundPlayer(set: soundSet)
+        check(player.source(of: .move)?.deletingLastPathComponent().lastPathComponent == "Clicky", "your move sound is used")
+        check(player.source(of: .capture) == capture, "a sound the set lacks stays built-in")
+        check(player.source(of: .brilliant) == brilliant && soundSet.file(for: .brilliant) == nil, "the brilliant sound can't be replaced")
+    }
+
+    /// Puzzle rating, solver side, and attempts read back as rating, level and streak (temp folder).
+    static func puzzlesKeepScore() {
+        check(PuzzleRating.after(1500, attempts: 0, puzzle: 1500, solved: true) == 1532, "an even puzzle solved early is +32")
+        check(PuzzleRating.after(1500, attempts: 100, puzzle: 1100, solved: true) - 1500 < 3, "an easy solve barely moves a settled rating")
+        check(PuzzleRating.after(1500, attempts: 100, puzzle: 1100, solved: false) < 1485, "missing an easy one costs")
+        let p = Puzzle(id: "x", fen: "8/8/8/8/8/8/8/K6k b - - 0 1", moves: ["h1g1", "a1a2"], rating: 1500, themes: [])
+        check(p.solverIsWhite, "black moves first, so white solves")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chess-selfcheck-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        guard let store = try? GameStore(folder: folder) else { return check(false, "store opens for puzzles") }
+        let today = Date(), day: TimeInterval = 86_400
+        try? store.recordPuzzle("a", solved: true, puzzleRating: 1400, ratingAfter: 1520, at: today.addingTimeInterval(-2 * day))
+        try? store.recordPuzzle("b", solved: true, puzzleRating: 1400, ratingAfter: 1540, at: today.addingTimeInterval(-day))
+        try? store.recordPuzzle("c", solved: false, puzzleRating: 1600, ratingAfter: 1525, at: today)
+        try? store.recordPuzzle("c", solved: true, puzzleRating: 1600, ratingAfter: 1525, at: today)
+        guard let progress = try? store.puzzleProgress(today: today) else { return check(false, "puzzle progress reads") }
+        check(progress.rating == 1525 && progress.attempts == 4 && progress.solved == 3, "rating and counts: \(progress)")
+        check(progress.level == [true, true, false, true] && Set(progress.seen) == ["a", "b", "c"], "level results and seen puzzles")
+        check(progress.streak == 3, "three days in a row: \(progress.streak)")
+        check(GameStore.streak(of: ["2026-12-03"], today: today) == 0, "an old solve is no streak")
+        try? store.resetPuzzles()
+        check((try? store.puzzleProgress(today: today)) == PuzzleProgress(), "starting over clears rating, level and streak")
     }
 
     /// A stored search answers a request only if it's finished, deep enough and has enough lines.

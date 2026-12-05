@@ -60,12 +60,22 @@ extension AppState {
         load(text)
     }
 
+    /// Shows a game in place of whatever was on the board, ending a puzzle.
     private func show(_ game: LoadedGame) {
+        leavePuzzles()
+        present(game)
+        soundForNewGame()
+        startReview()
+    }
+
+    /// Resets the board and everything about the last game to `game`.
+    func present(_ game: LoadedGame) {
         var tree = GameTree(startFen: game.startFen)
         var parent = GameTree.root
         for ply in game.plies { parent = tree.add(ply, after: parent) }
         self.tree = tree
         savedID = nil
+        historyID = nil
         savedTitle = nil
         match = nil
         following = nil
@@ -79,8 +89,6 @@ extension AppState {
         tracker = PieceTracker()
         tracker.update(to: placement(of: game.startFen))
         go(to: GameTree.root, animated: false)
-        soundForNewGame()
-        startReview()
     }
 
     // MARK: What the header and player bars say

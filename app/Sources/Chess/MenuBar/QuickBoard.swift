@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// The menu bar's quick-analysis panel: the same game as the window, on a
-/// smaller board with both clocks, the engine's view, a box to paste a PGN,
-/// FEN or chess.com link into, New game and Save. Closing the window leaves this running.
+/// The menu bar's quick board: the same game as the window, on a smaller
+/// board with both clocks and the engine's view. Laid out like the window:
+/// what's on the board and its actions at the top, a paste box below, and a
+/// way into each of the window's places. Closing the window leaves this running.
 struct QuickBoard: View {
     @Environment(AppState.self) private var state
-    @State private var text = ""
     static let boardSize: CGFloat = 320
 
     var body: some View {
@@ -18,8 +18,12 @@ struct QuickBoard: View {
             }
             player(white: !state.flipped)
             controls
-            importRow
-            footer
+            QuickPasteBox()
+            places
+            if let notice = state.notice {
+                Text(notice).font(Theme.ui(11)).foregroundStyle(Theme.fail).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(14)
         .frame(width: Self.boardSize + EvalBar.width + 8 + 28)
@@ -35,26 +39,58 @@ struct QuickBoard: View {
                 .frame(width: 46, height: 26)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Theme.chip))
             VStack(alignment: .leading, spacing: 1) {
-                Text(state.tags.isEmpty ? "Analysis board" : "\(state.whiteName) vs \(state.blackName)")
-                    .font(Theme.ui(12, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(state.boardTitle).font(Theme.ui(12.5, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 Text(state.liveLines.first?.san.prefix(6).joined(separator: " ") ?? (state.engineName ?? "Starting engine…"))
                     .font(Theme.ui(11)).foregroundStyle(Theme.dim).lineLimit(1)
             }
             Spacer(minLength: 0)
+            Button { state.newBoard() } label: { Image(systemName: "plus") }
+                .buttonStyle(IconButtonStyle()).help("New game")
+            Button { MainWindow.show(state) } label: { Image(systemName: "macwindow") }
+                .buttonStyle(IconButtonStyle()).help("Open the Chess window")
+            Menu {
+                Button("Open Chess") { MainWindow.show(state) }
+                Divider()
+                Button("Quit Chess") { NSApp.terminate(nil) }.keyboardShortcut("q")
+            } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .foregroundStyle(Theme.dim)
         }
     }
 
     private var controls: some View {
         HStack(spacing: 6) {
-            Button { state.first() } label: { Image(systemName: "backward.end.fill") }.buttonStyle(RoundButtonStyle(size: 30))
-            Button { state.back() } label: { Image(systemName: "chevron.left") }.buttonStyle(RoundButtonStyle(size: 30))
-            Button { state.forward() } label: { Image(systemName: "chevron.right") }.buttonStyle(RoundButtonStyle(size: 30))
-            Button { state.last() } label: { Image(systemName: "forward.end.fill") }.buttonStyle(RoundButtonStyle(size: 30))
-            Button { state.flip() } label: { Image(systemName: "arrow.up.arrow.down") }.buttonStyle(RoundButtonStyle(size: 30))
+            HStack(spacing: 2) {
+                navButton("backward.end.fill") { state.first() }
+                navButton("chevron.left") { state.back() }
+                navButton("chevron.right") { state.forward() }
+                navButton("forward.end.fill") { state.last() }
+            }
+            .padding(3)
+            .background(Capsule().fill(Theme.card))
+            Button { state.flip() } label: { Image(systemName: "arrow.up.arrow.down") }
+                .buttonStyle(RoundButtonStyle(size: 30)).help("Flip the board")
             Spacer()
-            Button { state.newBoard() } label: { Image(systemName: "plus") }
-                .buttonStyle(RoundButtonStyle(size: 30)).help("New game")
             SaveButton()
+        }
+    }
+
+    private func navButton(_ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }.buttonStyle(RoundButtonStyle(size: 28))
+    }
+
+    /// The window's places, each opening the window there.
+    private var places: some View {
+        HStack(spacing: 6) {
+            ForEach([Destination.play, .puzzles], id: \.self) { place in
+                Button {
+                    MainWindow.show(state)
+                    state.open(place)
+                } label: {
+                    Label(place.title, systemImage: place.symbol).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(FlatButtonStyle())
+            }
         }
     }
 
@@ -68,35 +104,35 @@ struct QuickBoard: View {
         }
         .padding(.trailing, EvalBar.width + 8)
     }
+}
 
-    private var importRow: some View {
+/// One box for any game: type or paste a PGN, FEN, or a chess.com or
+/// Lichess link and press Return; the clipboard button loads what's copied.
+private struct QuickPasteBox: View {
+    @Environment(AppState.self) private var state
+    @State private var text = ""
+
+    var body: some View {
         HStack(spacing: 6) {
-            TextField("Paste a PGN, FEN or chess.com link", text: $text)
+            TextField("Paste a PGN, FEN or game link", text: $text)
                 .textFieldStyle(.plain)
                 .font(Theme.ui(12))
-                .padding(.horizontal, 9).frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Theme.well))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.line))
                 .onSubmit(load)
-            Button("Load", action: load).buttonStyle(FlatButtonStyle())
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button { state.pasteGame() } label: { Image(systemName: "doc.on.clipboard") }
-                .buttonStyle(FlatButtonStyle()).help("Load from the clipboard")
+                .buttonStyle(.plain).foregroundStyle(Theme.dim).help("Load from the clipboard")
+            Button(action: load) { Image(systemName: "return") }
+                .buttonStyle(.plain).foregroundStyle(isEmpty ? Theme.faint : Theme.text)
+                .disabled(isEmpty).help("Load")
         }
+        .padding(.horizontal, 10).frame(height: 32)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Theme.line))
     }
 
-    private var footer: some View {
-        HStack {
-            if let notice = state.notice {
-                Text(notice).font(Theme.ui(11)).foregroundStyle(Theme.fail).lineLimit(1)
-            }
-            Spacer()
-            Button("Open Chess") { MainWindow.show(state) }.buttonStyle(FlatButtonStyle())
-            Button("Quit") { NSApp.terminate(nil) }.buttonStyle(FlatButtonStyle()).keyboardShortcut("q")
-        }
-    }
+    private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func load() {
+        guard !isEmpty else { return }
         state.quickLoad(text)
         text = ""
     }

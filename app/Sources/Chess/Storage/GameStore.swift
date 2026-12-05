@@ -31,9 +31,12 @@ final class GameStore {
         try withDatabase { _ in }
     }
 
+    /// Which list a row belongs to: games you saved, or bot games kept on their own.
+    enum Kind: String { case saved, bot }
+
     /// Saves a game; with an id it overwrites that save, otherwise adds one.
     @discardableResult
-    func save(_ game: SavedGame, title: String, moves: Int, id: Int64?) throws -> Int64 {
+    func save(_ game: SavedGame, title: String, moves: Int, id: Int64?, kind: Kind = .saved) throws -> Int64 {
         let json = String(decoding: try JSONEncoder().encode(game), as: UTF8.self)
         let now = Date().timeIntervalSince1970
         return try withDatabase { db in
@@ -42,23 +45,23 @@ final class GameStore {
                            [title, game.result, moves, now, json, id])
                 if db.changes > 0 { return id }
             }
-            try db.run("INSERT INTO games (title, result, moves, saved_at, data) VALUES (?, ?, ?, ?, ?)",
-                       [title, game.result, moves, now, json])
+            try db.run("INSERT INTO games (title, result, moves, saved_at, data, kind) VALUES (?, ?, ?, ?, ?, ?)",
+                       [title, game.result, moves, now, json, kind.rawValue])
             return db.lastInsertID
         }
     }
 
-    func list() throws -> [SavedGameRow] {
+    func list(_ kind: Kind = .saved) throws -> [SavedGameRow] {
         try withDatabase { db in
-            try db.query("SELECT id, title, result, moves, saved_at FROM games ORDER BY saved_at DESC", []) { row in
-                SavedGameRow(id: sqlite3_column_int64(row, 0), title: text(row, 1), result: text(row, 2),
+            try db.query("SELECT id, title, result, moves, saved_at FROM games WHERE kind = ? ORDER BY saved_at DESC", [kind.rawValue]) { row in
+                SavedGameRow(id: sqlite3_column_int64(row, 0), title: columnText(row, 1), result: columnText(row, 2),
                              moves: Int(sqlite3_column_int64(row, 3)), savedAt: Date(timeIntervalSince1970: sqlite3_column_double(row, 4)))
             }
         }
     }
 
     func load(_ id: Int64) throws -> SavedGame? {
-        let data = try withDatabase { db in try db.query("SELECT data FROM games WHERE id = ?", [id]) { text($0, 0) }.first }
+        let data = try withDatabase { db in try db.query("SELECT data FROM games WHERE id = ?", [id]) { columnText($0, 0) }.first }
         return try data.map { try JSONDecoder().decode(SavedGame.self, from: Data($0.utf8)) }
     }
 
@@ -66,8 +69,8 @@ final class GameStore {
         try withDatabase { db in try db.run("DELETE FROM games WHERE id = ?", [id]) }
     }
 
-    /// Opens the database (making the folder and table if they're gone), runs body, closes it.
-    private func withDatabase<T>(_ body: (Connection) throws -> T) throws -> T {
+    /// Opens the database (making the folder and tables if they're gone), runs body, closes it.
+    func withDatabase<T>(_ body: (Connection) throws -> T) throws -> T {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let db = try Connection(path: folder.appendingPathComponent("games.sqlite").path)
         try db.exec("""
@@ -78,14 +81,32 @@ final class GameStore {
                 moves INTEGER NOT NULL,
                 saved_at REAL NOT NULL,
                 data TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS puzzle_attempts (
+                id INTEGER PRIMARY KEY,
+                puzzle_id TEXT NOT NULL,
+                solved INTEGER NOT NULL,
+                puzzle_rating INTEGER NOT NULL,
+                rating_after INTEGER NOT NULL,
+                at REAL NOT NULL
             )
             """)
+        try addKindColumn(db)
         return try body(db)
     }
 }
 
+extension GameStore {
+    /// Databases from before bot history have no kind column; every row in them was saved.
+    fileprivate func addKindColumn(_ db: Connection) throws {
+        let columns = try db.query("PRAGMA table_info(games)", []) { columnText($0, 1) }
+        guard !columns.contains("kind") else { return }
+        try db.exec("ALTER TABLE games ADD COLUMN kind TEXT NOT NULL DEFAULT 'saved'")
+    }
+}
+
 /// One open SQLite connection, closed when it goes away.
-private final class Connection {
+final class Connection {
     private var db: OpaquePointer?
 
     init(path: String) throws {
@@ -149,6 +170,6 @@ private final class Connection {
     }
 }
 
-private func text(_ row: OpaquePointer, _ column: Int32) -> String {
+func columnText(_ row: OpaquePointer, _ column: Int32) -> String {
     sqlite3_column_text(row, column).map { String(cString: $0) } ?? ""
 }

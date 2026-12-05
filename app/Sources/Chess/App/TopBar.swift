@@ -1,49 +1,76 @@
 import SwiftUI
 
-/// The bar the window buttons sit in: the game's name on the left; New game,
-/// Import, Save and the engine's state on the right. With the sidebar hidden it also
-/// makes room for the window buttons and offers the sidebar toggle.
+/// The strip across the top of the window, as in loop's desktop app: the
+/// window buttons and the games-panel toggle over the rail and panel, then
+/// where you are as a breadcrumb lined up with the board, and only this
+/// game's own actions on the right.
 struct TopBar: View {
     @Environment(AppState.self) private var state
-    /// Room for the window buttons when the sidebar isn't holding them.
+    /// Room for the window buttons, which AppKit draws at the strip's left.
     private static let windowButtons: CGFloat = 78
 
     var body: some View {
-        HStack(spacing: 8) {
-            if !state.showSidebar {
-                SidebarToggle().padding(.trailing, 4)
+        HStack(spacing: 0) {
+            HStack(spacing: 2) {
+                Color.clear.frame(width: Self.windowButtons)
+                SidebarToggle()
+                Spacer(minLength: 0)
             }
-            title
-            if state.following != nil { LivePill() }
+            .frame(width: leadingWidth, alignment: .leading)
+            Breadcrumb().padding(.leading, 24)
+            if state.following != nil { LivePill().padding(.leading, 10) }
             Spacer(minLength: 12)
-            NewGameButton()
-            PlayBotButton()
-            ImportMenu()
-            SaveButton()
-            EnginePill()
+            HStack(spacing: 8) {
+                SaveButton()
+                EnginePill()
+            }
         }
-        .padding(.leading, state.showSidebar ? 20 : Self.windowButtons)
         .padding(.trailing, 16)
         .frame(height: MainWindow.barHeight)
-        .background(Theme.bar, ignoresSafeAreaEdges: [])
+        .background(Theme.page, ignoresSafeAreaEdges: [])
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
-    private var title: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(state.tags.isEmpty ? "Analysis board" : "\(state.whiteName) vs \(state.blackName)")
-                .font(Theme.ui(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-            Text(subtitle).font(Theme.ui(11)).foregroundStyle(Theme.dim).lineLimit(1)
+    /// The breadcrumb starts where the board's side of the window does.
+    private var leadingWidth: CGFloat {
+        max(Self.windowButtons + 40, Rail.width + (state.showSidebar ? Sidebar.width : 0))
+    }
+}
+
+/// "Analyse / Carlsen vs Nakamura", then the event, date or verdict, dimmed.
+private struct Breadcrumb: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(state.destination.title).foregroundStyle(Theme.dim)
+            Text("/").foregroundStyle(Theme.faint)
+            Text(state.boardTitle).foregroundStyle(Theme.text).fontWeight(.semibold)
+            if let detail = state.boardDetail {
+                Text(detail).font(Theme.ui(12)).foregroundStyle(Theme.faint).padding(.leading, 4)
+            }
         }
+        .font(Theme.ui(13.5, .medium))
+        .lineLimit(1)
+    }
+}
+
+extension AppState {
+    /// What's on the board, in a few words.
+    var boardTitle: String {
+        if let puzzle { return "Puzzle \(puzzle.puzzle.id)" }
+        if tags["White"] == nil, tags["Black"] == nil { return savedTitle ?? "New game" }
+        return "\(whiteName) vs \(blackName)"
     }
 
-    private var subtitle: String {
+    /// The event, date and review verdict, when there are any.
+    var boardDetail: String? {
+        if let puzzle { return "Rated \(puzzle.puzzle.rating)" }
         var parts: [String] = []
-        if let event = state.tags["Event"], !event.isEmpty, event != "?" { parts.append(event) }
-        if let date = state.tags["Date"], !date.contains("?") { parts.append(date) }
-        if let headline = state.headline { parts.append("\(headline.title) \(headline.subtitle)".trimmingCharacters(in: .whitespaces)) }
-        if parts.isEmpty { parts.append(state.savedID == nil ? "Play moves or import a game" : "Saved game") }
-        return parts.joined(separator: " · ")
+        if let event = tags["Event"], !event.isEmpty, event != "?", event != Self.botEvent { parts.append(event) }
+        if let date = tags["Date"], !date.contains("?") { parts.append(date) }
+        if let headline { parts.append("\(headline.title) \(headline.subtitle)".trimmingCharacters(in: .whitespaces)) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
@@ -69,75 +96,6 @@ private struct LivePill: View {
         .buttonStyle(.plain)
         .pointerCursor()
         .help("Following this game as it's played; new moves appear every few seconds. Click to stop.")
-    }
-}
-
-/// Clears the board for a fresh game from the starting position.
-private struct NewGameButton: View {
-    @Environment(AppState.self) private var state
-
-    var body: some View {
-        Button { state.newBoard() } label: { Label("New game", systemImage: "plus") }
-            .labelStyle(.titleAndIcon)
-            .buttonStyle(FlatButtonStyle())
-            .help("Start a new game (⌘N)")
-    }
-}
-
-/// Opens the bot picker beside the board.
-private struct PlayBotButton: View {
-    @Environment(AppState.self) private var state
-
-    var body: some View {
-        Button { state.openBotPicker() } label: { Label("Play bot", systemImage: "cpu") }
-            .labelStyle(.titleAndIcon)
-            .buttonStyle(FlatButtonStyle())
-            .help("Play a game against a bot (⌘P)")
-    }
-}
-
-/// One button for every way a game comes in.
-private struct ImportMenu: View {
-    @Environment(AppState.self) private var state
-    @State private var open = false
-
-    var body: some View {
-        Button { open.toggle() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "square.and.arrow.down")
-                Text("Import")
-                Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold)).foregroundStyle(Theme.dim)
-            }
-        }
-        .buttonStyle(FlatButtonStyle())
-        .help("Import a game")
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 2) {
-                row("Paste PGN or FEN…", "doc.text", "⌘I") { state.openImport(.paste) }
-                row("From clipboard", "doc.on.clipboard", "⇧⌘V") { state.pasteGame() }
-                row("Chess.com game or player…", "globe", "⇧⌘I") { state.openImport(.chessCom) }
-                row("Lichess game or player…", "globe.europe.africa", "⌥⌘I") { state.openImport(.lichess) }
-                row("Open .pgn file…", "folder", "⌘O") { state.openGamePanel() }
-            }
-            .padding(6)
-            .background(Theme.card)
-        }
-    }
-
-    private func row(_ title: String, _ symbol: String, _ keys: String, _ action: @escaping () -> Void) -> some View {
-        Button {
-            open = false
-            action()
-        } label: {
-            HStack(spacing: 9) {
-                Image(systemName: symbol).frame(width: 16).foregroundStyle(Theme.dim)
-                Text(title)
-                Spacer(minLength: 16)
-                Text(keys).font(Theme.ui(11)).foregroundStyle(Theme.faint)
-            }
-            .frame(width: 250)
-        }
-        .buttonStyle(MenuRowStyle())
     }
 }
 

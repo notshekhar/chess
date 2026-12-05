@@ -35,11 +35,32 @@ final class AppState {
     var promotion: (from: Int, to: Int)?
     var hero: HeroMove?
     var celebration: BrilliantCelebration?
+    /// When confetti started falling over the board (a bot game you won).
+    var confetti: Date?
     var userArrows: [UserArrow] = []
     var userMarks: Set<Int> = []
     var flipped = false
-    var theme = BoardTheme.named(UserDefaults.standard.string(forKey: "boardTheme")) {
-        didSet { UserDefaults.standard.set(theme.id, forKey: "boardTheme") }
+
+    // Appearance: the board, pieces and sounds in use, and every one to pick
+    // from (AppState+Appearance). Your own live under ~/.chess.
+    @ObservationIgnored let appearance = AppearanceStore()
+    var showAppearance = false
+    /// The board being made or changed in the Appearance panel; nil while its lists show.
+    var editingBoard: BoardTheme?
+    var customBoards: [BoardTheme] = []
+    var pieceSets: [PieceSet] = [.builtIn]
+    var soundSets: [SoundSet] = [.builtIn]
+    var theme = BoardTheme.builtIn[0] {
+        didSet { UserDefaults.standard.set(theme.id, forKey: Self.boardKey) }
+    }
+    var pieceSet = PieceSet.builtIn {
+        didSet { UserDefaults.standard.set(pieceSet.id, forKey: Self.piecesKey) }
+    }
+    var soundSet = SoundSet.builtIn {
+        didSet {
+            sounds.use(soundSet)
+            UserDefaults.standard.set(soundSet.id, forKey: Self.soundsKey)
+        }
     }
 
     @ObservationIgnored let sounds = SoundPlayer()
@@ -65,7 +86,22 @@ final class AppState {
         didSet { UserDefaults.standard.set(colourChoice.rawValue, forKey: "botColour") }
     }
 
+    // Puzzles.
+    var puzzle: PuzzleSession?
+    var showPuzzles = false
+    var puzzleProgress = PuzzleProgress()
+    var puzzleTheme = UserDefaults.standard.string(forKey: "puzzleTheme") ?? "" {
+        didSet { UserDefaults.standard.set(puzzleTheme, forKey: "puzzleTheme") }
+    }
+    @ObservationIgnored var engineBeforePuzzle = false
+    /// The engine was switched off for a puzzle and is owed back.
+    @ObservationIgnored var puzzleHoldsEngine = false
+
     var live = LiveState()
+    /// With the engine off, still search for the eval bar (no lines or arrows).
+    var evalBarOnly = UserDefaults.standard.bool(forKey: "evalBarOnly") {
+        didSet { UserDefaults.standard.set(evalBarOnly, forKey: "evalBarOnly") }
+    }
     var review = ReviewState()
     var showImport = false
     var importTab = ImportTab.paste
@@ -77,6 +113,9 @@ final class AppState {
     /// The name being typed in the save box; nil while it's closed.
     var savePrompt: String?
     var savedGames: [SavedGameRow] = []
+    /// Finished bot games, kept automatically; and which of them is on the board.
+    var botGames: [SavedGameRow] = []
+    var historyID: Int64?
     var justSaved = false
     var showSidebar = UserDefaults.standard.object(forKey: "showSidebar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showSidebar, forKey: "showSidebar") }
@@ -101,6 +140,7 @@ final class AppState {
     var lastMove: Ply? { node.ply }
 
     func boot() {
+        loadAppearance()
         tracker.update(to: placement(of: fen))
         refreshSaved()
         client.onEvent = { [weak self] name, data in self?.handle(event: name, data: data) }
@@ -140,7 +180,11 @@ final class AppState {
         soundForStep(from: current, to: id, flight: flight)
         hero = nil
         celebration = nil
-        if let flight { celebrate(flight) }
+        if let flight {
+            celebrate(flight)
+        } else if animated, tree[id].parent == current, let ply = tree[id].ply, ply.mate {
+            celebrateMate(ply)
+        }
         current = id
         turnStarted = Date()
         selected = nil

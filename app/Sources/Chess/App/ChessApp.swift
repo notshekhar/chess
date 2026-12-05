@@ -65,10 +65,13 @@ struct ChessApp: App {
 
         Settings { EmptyView() }
             .commands {
-                CommandGroup(replacing: .appSettings) {}
+                CommandGroup(replacing: .appSettings) {
+                    Button("Appearance…") { state.open(.appearance) }.keyboardShortcut(",")
+                }
                 CommandGroup(replacing: .newItem) {
                     Button("New Game") { state.newBoard() }.keyboardShortcut("n")
                     Button("Play a Bot…") { state.openBotPicker() }.keyboardShortcut("p")
+                    Button("Puzzles") { state.openPuzzles() }.keyboardShortcut("p", modifiers: [.command, .shift])
                     Button("Open PGN…") { state.openGamePanel() }.keyboardShortcut("o")
                     Button("Import PGN or FEN…") { state.openImport(.paste) }.keyboardShortcut("i")
                     Button("Import from Chess.com…") { state.openImport(.chessCom) }.keyboardShortcut("i", modifiers: [.command, .shift])
@@ -79,7 +82,11 @@ struct ChessApp: App {
                     Button("Saved Games…") { state.openImport(.saved) }.keyboardShortcut("o", modifiers: [.command, .shift])
                 }
                 CommandGroup(before: .sidebar) {
-                    Button(state.showSidebar ? "Hide Saved Games" : "Show Saved Games") { state.toggleSidebar() }
+                    Button("Analyse") { state.open(.analyse) }.keyboardShortcut("1")
+                    Button("Play a Bot") { state.open(.play) }.keyboardShortcut("2")
+                    Button("Puzzles") { state.open(.puzzles) }.keyboardShortcut("3")
+                    Divider()
+                    Button(state.showSidebar ? "Hide Games Panel" : "Show Games Panel") { state.toggleSidebar() }
                         .keyboardShortcut("b")
                     Divider()
                 }
@@ -87,6 +94,8 @@ struct ChessApp: App {
                     Button("Flip Board") { state.flip() }.keyboardShortcut("f", modifiers: [.command, .shift])
                     Button(state.live.enabled ? "Turn Engine Off" : "Turn Engine On") { state.setEngine(!state.live.enabled) }
                         .keyboardShortcut("e", modifiers: [.command, .shift])
+                    Button(state.evalBarOnly ? "Hide Eval Bar When Engine Is Off" : "Keep Eval Bar When Engine Is Off") { state.setEvalBarOnly(!state.evalBarOnly) }
+                        .keyboardShortcut("b", modifiers: [.command, .shift])
                     Button("Go Deeper") { state.goDeeper() }.keyboardShortcut("d", modifiers: [.command, .shift])
                     Button(state.soundEnabled ? "Mute Sounds" : "Unmute Sounds") { state.toggleSound() }
                         .keyboardShortcut("m", modifiers: [.command, .shift])

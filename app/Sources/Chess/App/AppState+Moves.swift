@@ -11,7 +11,7 @@ extension AppState {
 
     func canPick(_ square: Int) -> Bool {
         if isPremoveTurn { return canPremove(square) }
-        guard matchAllowsMove, let position, !position.isOver, let code = placement(of: fen)[square] else { return false }
+        guard matchAllowsMove, puzzleAllowsMove, let position, !position.isOver, let code = placement(of: fen)[square] else { return false }
         return code.hasPrefix(position.whiteToMove ? "w" : "b")
     }
 
@@ -64,6 +64,7 @@ extension AppState {
             do {
                 let ply = try await client.call("play", ["fen": fen, "uci": uci], as: Ply.self)
                 if let match, match.isRunning, parent == match.tip { return commitMatchMove(ply, after: parent, animated: animated) }
+                if let puzzle, !puzzle.isOver, parent == puzzle.tip { return commitPuzzleMove(ply, after: parent, animated: animated) }
                 let id = tree.add(ply, after: parent)
                 recordThinkTime(spent, for: id)
                 go(to: id, animated: animated)

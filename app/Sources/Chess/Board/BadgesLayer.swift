@@ -11,7 +11,9 @@ struct BadgesLayer: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let ply = state.lastMove, let verdict = state.verdict(for: state.current) {
-                if let celebration = state.celebration, celebration.to == ply.to {
+                // Only a brilliant pops its badge and pulls out the BRILLIANT pill;
+                // a mate's or a solved puzzle's celebration leaves the badge as it is.
+                if let celebration = state.celebration, celebration.wash == .brilliant, celebration.to == ply.to {
                     CelebratedBadge(celebration: celebration, moveClass: verdict.class, size: size,
                                     direction: corner(ply.to).x < geometry.size / 2 ? 1 : -1)
                         .position(corner(ply.to))

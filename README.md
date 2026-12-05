@@ -24,6 +24,12 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
 
 ## Use it
 
+- **The window** is laid out like loop's desktop app: an icon rail down the
+  left edge for the places (**⌘1** Analyse, **⌘2** Play a bot, **⌘3**
+  Puzzles, Appearance at the foot), the games
+  panel beside it (**⌘B**: New game, paste, chess.com and Lichess, then
+  your saved games with their age), and a top strip with where you are as a
+  breadcrumb ("Analyse / Carlsen vs Nakamura") and only this game's actions.
 - **⌘I** paste a PGN or FEN · **⇧⌘I** pick a chess.com player's game ·
   **⌥⌘I** pick a Lichess player's game · **⇧⌘V** load straight from the clipboard · **⌘O** open a `.pgn` ·
   **⌘N** new board · or drop a `.pgn` on the window.
@@ -50,23 +56,55 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   looks at its own clock, so it can lose on time, and so can you. From 1400
   up the bots are Stockfish's own UCI_Elo; below that they sample Stockfish's
   top moves at low depth with a chance of a random move (ratings estimated).
-  The live engine is switched off while you play and back on after; when
+  The live engine is switched off while you play and back on after (turn
+  on **Eval bar** in the engine card, or ⇧⌘B, to keep just the bar moving
+  with the engine off: Stockfish searches one line quietly, no lines or
+  arrows; never during an unsolved puzzle); when
   the game ends the review runs, so the full analysis is there. Resign,
-  Rematch, or pick another bot from the card above the engine.
+  Rematch, or pick another bot from the card above the engine. Winning
+  throws confetti over the board with the trackpad rumble; a draw gets the effect in
+  grey and a DRAW stamp that settles with a wobble. When it ends, a card on the board says how (with **Review game**: engine on, back
+  to move one, so the badges and verdicts can be stepped through), and the
+  game is kept in the games panel's **BOT GAMES** list ("Won vs Club", a
+  green, red or grey dot), updated with its review once that finishes;
+  click one to reopen it reviewed. Bot games live in the same table as
+  saves (`games.kind = 'bot'`).
   **Premoves**: while the bot thinks, move one of your pieces anywhere it
   could go (its squares turn red); it's played the instant the bot moves if
   it's legal then, otherwise dropped. Esc, a right-click or a click on an
   empty square takes it back.
+- **Puzzles** (**⇧⌘P** or **⌘3**): 6,240 Lichess puzzles (CC0) built into
+  the engine, 240 in every 100 points of rating from 400 to 2999. You get
+  one near your puzzle rating (Elo against the puzzle's, starting at 1500,
+  moving fast for your first 40 then settling); the opponent's move plays,
+  then you find the rest. A wrong move is taken back and you can try again,
+  but only a clean solve counts: a miss, a hint (the piece, then the move)
+  or the solution counts as failed, and only a puzzle's first try moves the
+  rating. Any mate solves it, as on Lichess. A solve gets the brilliant move's board effect in green (the board dims but for the last move's path, a wave runs out from its square, the brilliant chime plays), then a Solved card on the board with the rating change, Analyse and Next puzzle (× closes it to look at the board). The panel shows your rating and
+  its last change, a day streak, puzzles solved, and the level as a path of
+  20 tiles (ticks, crosses, the next one lit); Restart (⌘R) takes it back to its first position any time without counting twice; pick a theme (mate in 1–3,
+  fork, pin, skewer…), or the calendar for today's puzzle. The circled arrow in the panel's header starts over: it asks first, then clears every result, so the rating is 1500 again and the path is back at tile 1 (saved games stay). The engine and
+  clocks are off while you solve; Analyse opens the finished puzzle with
+  both. Results live in `~/.chess/games.sqlite` (`puzzle_attempts`).
+- **Checkmate**, in any game (played, or stepped onto): the brilliant
+  move's board effect in gold around the mating move, a CHECKMATE stamp
+  dropping onto the board as the wave starts with the same chime as a solved
+  puzzle, and a rumble on the Force
+  Touch trackpad (five quick pulses; macOS plays them only while a finger
+  rests on the trackpad). The board itself never shakes.
 - **⌘S** asks for a name (a chess.com game suggests "vs <opponent>"),
   then saves the game as it stands to `~/.chess/games.sqlite`: every
   variation, the move you're on, the review (finished or not) and every
   engine search so far. Reopening shows it all at once; Stockfish only runs
   on positions it hasn't searched (new lines), or for more depth or lines
   than were stored. Saving again updates the same game (under the name you give).
-  The sidebar (**⌘B** to show or hide) lists every saved game, with a
+  The games panel (**⌘B** to show or hide) lists every saved game, with a
   filter; click one to reopen it, right-click to delete.
 - **Menu bar**: the knight opens a quick board on the same game, with both
-  clocks, New game, the engine's view, a box for a PGN, FEN or chess.com link, and Save. Closing
+  clocks and the engine's view; New game, open the window and Quit at the
+  top; one box for a PGN, FEN or chess.com/Lichess link (Return loads it,
+  the clipboard button loads what's copied); Save; and Play a bot or
+  Puzzles, which open the window there. Closing
   the window takes Chess out of the Dock but keeps it in the menu bar; Quit
   there (or ⌘Q) quits.
 - **← →** step, **↑ ↓** start/end (also from an empty filter box; click the board to leave a box), **F** flip, **Space** engine on/off,
@@ -93,13 +131,29 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   squares it crosses; on landing a teal wave runs out over the squares of the
   landing square's colour (75 ms a square), lifting the dim, and a
   "BRILLIANT" label slides out of the badge (timings from the site's board
-  shaders, `Board/BrilliantCelebration.swift`); a great move's piece *spins*
-  one turn on its way. Each has the site's
+  shaders, `Board/BrilliantCelebration.swift`); a great move's piece *glides*
+  in a low arc (it never turns in the air) and a short violet wave lights
+  the squares around where it lands, nothing dimmed. Each has the site's
   run-up and landing sounds.
 - **Move ideas**: one sentence per reviewed move (development, centre,
   castling, trades, material won, new attacks, saving a piece, or for a
   mistake what it loses and what was better, shown as a green arrow). Worked
   out from the board and Stockfish's lines in `internal/review/ideas.go`.
+- **Appearance** (**⌘,**, the palette at the rail's foot or under the
+  board): board colours, pieces and sounds in one place, plus the sound,
+  engine and eval-bar switches. Each list has a **+** for your own:
+  - a **board**: a name and four colours (light and dark squares, the
+    last-move tint on each), from swatches or typed as hex, drawn live;
+  - **pieces**: a folder of twelve images named `wK wQ wR wB wN wP bK bQ bR
+    bB bN bP` (.svg or .png); all twelve are needed;
+  - **sounds**: a folder with any of `move capture castle check checkmate
+    promotion game-start low-on-time` (.wav .mp3 .m4a .aiff .caf); missing
+    ones stay the built-in ones. The brilliant and great-move run-ups and
+    landings, and the celebration chime, always stay the built-in ones.
+
+  Yours live in `~/.chess` (`boards.json`, `pieces/<name>/`,
+  `sounds/<name>/`; folders are copied in, so they outlast the one you
+  picked).
 - **Sounds**, played as the site plays them: one per move (checkmate › check ›
   promotion › castle › capture › move), a run-up and landing for brilliant
   moves, game start on load, and a warning when a clock drops to 20 s.
@@ -133,12 +187,13 @@ internal/pgn         reads one pasted/opened PGN: tags, mainline, clocks
 internal/game        load / inspect / play: the app's only chess rules
 internal/review      move verdicts and the full-game review
 internal/bot         bot levels, move choice and think times
+internal/puzzle      the shipped puzzles (puzzles.tsv, embedded) and picking the next one
 internal/chesscom    a player's games from chess.com's public API
 internal/lichess     a player's games and game/broadcast links from Lichess
 internal/online      the game and player shapes both sites share
 internal/server      the stdio protocol, live analysis, review jobs
 app/                 the SwiftUI app (Package.swift, no dependencies; SQLite ships with macOS)
-scripts/             build-app.sh, make-icon.swift
+scripts/             build-app.sh, make-icon.swift, puzzles (picks puzzles.tsv from the Lichess database)
 install.sh           the curl | bash installer
 ```
 
@@ -149,7 +204,15 @@ go vet ./... && go test ./...           # needs stockfish on PATH for the engine
 (cd app && swift build && .build/debug/Chess --selfcheck)
 CHESS_SHOT=/tmp/shot.png CHESS_SHOT_PGN=game.pgn CHESS_SHOT_PLY=20 \
   build/app.noindex/Chess.app/Contents/MacOS/Chess   # screenshot and quit
+# CHESS_SHOT_PUZZLES=1 [CHESS_SHOT_PUZZLE_SOLVE=n] opens puzzles (and plays n solution moves);
+# CHESS_SHOT_QUICK=/tmp/quick.png also draws the menu bar's board.
+# CHESS_SHOT_APPEARANCE=list|edit|custom opens Appearance (point CHESS_HOME at a temp folder).
 ```
+
+To refresh the puzzles: download `lichess_db_puzzle.csv.zst` from
+database.lichess.org, then
+`zstd -dc lichess_db_puzzle.csv.zst | go run ./scripts/puzzles > internal/puzzle/puzzles.tsv`
+(the test plays every puzzle through, so a bad line can't ship).
 
 ## Artwork
 

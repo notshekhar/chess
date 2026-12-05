@@ -27,8 +27,6 @@ struct BotPicker: View {
         HStack {
             Text("Play a bot").font(Theme.ui(15, .semibold)).foregroundStyle(Theme.text)
             Spacer()
-            Button { state.closeBotPicker() } label: { Image(systemName: "xmark") }
-                .buttonStyle(IconButtonStyle()).help("Back to the board")
         }
     }
 

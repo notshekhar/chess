@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// A celebrated move's flight, after taketaketake.com's board: a brilliant
-/// move "slams" (the piece lifts, grows, hangs, then drops and squashes), and
-/// a great move "spins" one full turn on its way (the site's medal flip).
-/// The curves and timings are the site's own.
+/// A celebrated move's flight: a brilliant move "slams" (the piece lifts,
+/// grows, hangs, then drops and squashes; the curves and timings are
+/// taketaketake.com's), and a great move "glides" (a low, quick arc and a
+/// soft landing, with a short violet wave on the squares around it). Pieces never
+/// turn in the air.
 struct HeroMove: Equatable {
-    enum Style { case slam, spin }
+    enum Style { case slam, glide }
 
     let pieceID: Int
     let from: Int
@@ -16,19 +17,21 @@ struct HeroMove: Equatable {
     /// When a slam touches down: the landing sound and the wave.
     static let slamLanding: TimeInterval = 0.62
 
-    var duration: TimeInterval { style == .slam ? 0.9 : 1.0 }
-    var landing: TimeInterval { style == .slam ? Self.slamLanding : 0.82 }
+    var duration: TimeInterval { style == .slam ? 0.9 : 0.75 }
+    var landing: TimeInterval { style == .slam ? Self.slamLanding : Self.glideLanding }
+
+    /// When a glide touches down: the ripple starts there.
+    static let glideLanding: TimeInterval = 0.5
 
     /// Where the piece is `elapsed` seconds in.
     struct Pose {
         var travel: CGFloat = 1   // 0 at `from`, 1 at `to`
         var lift: CGFloat = 0     // squares above the board
         var scale: CGFloat = 1
-        var rotation: Double = 0  // radians, in the board's plane
     }
 
     func pose(at elapsed: TimeInterval) -> Pose {
-        style == .slam ? slam(elapsed) : spin(elapsed)
+        style == .slam ? slam(elapsed) : glide(elapsed)
     }
 
     /// Squares between the two centres.
@@ -63,16 +66,15 @@ struct HeroMove: Equatable {
         }
     }
 
-    /// One full turn while travelling, a gentle hop, then a small wobble.
-    private func spin(_ t: TimeInterval) -> Pose {
+    /// A low arc, eased in and out, a touch bigger at the top; then a small squash.
+    private func glide(_ t: TimeInterval) -> Pose {
         let n = min(max(t / landing, 0), 1)
-        let eased = n < 0.5 ? 4 * n * n * n : 1 - pow(-2 * n + 2, 3) / 2
-        let direction: Double = to % 8 >= from % 8 ? -1 : 1
         if t >= landing {
-            let r = min((t - landing) / (duration - landing), 1)
-            return Pose(rotation: direction * 0.12 * sin(2 * .pi * r) * (1 - r))
+            let after = min((t - landing) / (duration - landing), 1)
+            return Pose(scale: 1 - 0.06 * CGFloat(sin(.pi * after)))
         }
-        return Pose(travel: CGFloat(eased), lift: 0.4 * CGFloat(sin(.pi * n)),
-                    scale: 1 + 0.14 * CGFloat(sin(.pi * eased)), rotation: direction * 2 * .pi * eased)
+        let eased = n < 0.5 ? 4 * n * n * n : 1 - pow(-2 * n + 2, 3) / 2
+        let arc = CGFloat(sin(.pi * n))
+        return Pose(travel: CGFloat(eased), lift: 0.3 * arc, scale: 1 + 0.1 * arc)
     }
 }

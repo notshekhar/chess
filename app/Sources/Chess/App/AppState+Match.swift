@@ -13,6 +13,8 @@ extension AppState {
 
     func openBotPicker() {
         if bots.isEmpty { loadBots() }
+        if showPuzzles { closePuzzles() }
+        closeAppearance()
         withAnimation(Theme.snap) { showBotPicker = true }
     }
 
@@ -155,7 +157,20 @@ extension AppState {
         tags["Result"] = result
         tags["Termination"] = termination
         if engineBeforeMatch { setEngine(true) }
+        celebrateEnding(youWon: youWon, drawn: winnerWhite == nil, mate: how == "checkmate")
+        recordBotGame()
         startReview()
+    }
+
+    /// A win throws confetti (with the rumble, which a mate brings on its own);
+    /// a draw gets its grey stamp; a loss just ends.
+    private func celebrateEnding(youWon: Bool, drawn: Bool, mate: Bool) {
+        if youWon {
+            throwConfetti(after: mate ? BrilliantCelebration.touchdown : 0)
+            if !mate { Haptics.rumble(after: 0) }
+        } else if drawn {
+            celebrateDraw()
+        }
     }
 
     private func matchTags(bot: BotLevel, youPlayWhite: Bool) -> [String: String] {

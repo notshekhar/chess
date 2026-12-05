@@ -10,7 +10,8 @@ struct NavBar: View {
             Pill {
                 Button { state.flip() } label: { Image(systemName: "arrow.up.arrow.down") }
                     .buttonStyle(PillButtonStyle()).help("Flip board (F)")
-                ThemeMenu()
+                Button { state.open(.appearance) } label: { Image(systemName: "paintpalette.fill") }
+                    .buttonStyle(PillButtonStyle()).help("Board, pieces and sounds (⌘,)")
                 Button { state.toggleSound() } label: { Image(systemName: state.soundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill") }
                     .buttonStyle(PillButtonStyle()).help(state.soundEnabled ? "Mute sounds (M)" : "Unmute sounds (M)")
             }
@@ -56,37 +57,3 @@ private struct PillButtonStyle: ButtonStyle {
     }
 }
 
-/// Board colours, each shown as a little two-square swatch.
-private struct ThemeMenu: View {
-    @Environment(AppState.self) private var state
-    @State private var open = false
-
-    var body: some View {
-        Button { open.toggle() } label: { Image(systemName: "paintpalette.fill") }
-            .buttonStyle(PillButtonStyle())
-            .help("Board colours")
-            .popover(isPresented: $open, arrowEdge: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(BoardTheme.all) { theme in
-                        Button { state.theme = theme; open = false } label: {
-                            HStack(spacing: 8) {
-                                HStack(spacing: 0) {
-                                    Rectangle().fill(theme.light)
-                                    Rectangle().fill(theme.dark)
-                                }
-                                .frame(width: 26, height: 14)
-                                .clipShape(RoundedRectangle(cornerRadius: 3))
-                                Text(theme.label)
-                                Spacer()
-                                if state.theme == theme { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) }
-                            }
-                            .frame(width: 150)
-                        }
-                        .buttonStyle(MenuRowStyle())
-                    }
-                }
-                .padding(8)
-                .background(Theme.card)
-            }
-    }
-}

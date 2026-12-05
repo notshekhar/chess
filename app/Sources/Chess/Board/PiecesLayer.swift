@@ -49,7 +49,6 @@ private struct FlyingPiece: View {
             let sq = geometry.square
             PieceImage(code: code)
                 .frame(width: sq, height: sq)
-                .rotationEffect(.radians(pose.rotation))
                 .scaleEffect(pose.scale)
                 .shadow(color: .black.opacity(0.3 * Double(min(pose.lift, 1))), radius: sq * 0.12 * pose.lift, y: sq * 0.2 * pose.lift)
                 .position(x: a.x + (b.x - a.x) * pose.travel,

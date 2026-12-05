@@ -50,7 +50,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 /bin/cp build/Chess-bin "$APP/Contents/MacOS/Chess"
 /bin/cp bin/chess-engine "$APP/Contents/Resources/chess-engine"
 /bin/cp -R app/Sounds "$APP/Contents/Resources/Sounds"
-/bin/cp -R app/Licenses "$APP/Contents/Resources/Licenses"
 
 echo "› rendering the icon"
 swiftc -O scripts/make-icon.swift -o build/make-icon

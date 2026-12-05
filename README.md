@@ -1,8 +1,8 @@
 # Chess
 
-A chess analysis board for macOS: a violet board, flat pieces and quick
-piece slides, game review with move verdicts and a brilliant-move
-celebration, bots to play, and Stockfish running locally.
+A chess analysis board for macOS, made to look and move like
+[taketaketake.com](https://taketaketake.com)'s: the violet "Royal" board,
+its "clean" pieces and 150 ms piece slides, with Stockfish running locally.
 Paste or open a game, step through it, play your own lines on the board.
 
 SwiftUI app + a Go backend (`chess-engine`) that owns the chess rules, PGN
@@ -153,10 +153,9 @@ CHESS_SHOT=/tmp/shot.png CHESS_SHOT_PGN=game.pgn CHESS_SHOT_PLY=20 \
 
 ## Artwork
 
-- **Pieces** (`app/Sources/Chess/Board/PieceArt.swift`): the Chessnut set by
-  Alexis Luengas ([LexLuengas/chessnut-pieces](https://github.com/LexLuengas/chessnut-pieces)),
-  Apache 2.0. Its licence is in `app/Licenses/` and ships inside the app.
-- **Sounds** (`app/Sounds/*.wav`): synthesized from scratch by
-  `go run ./scripts/sounds app/Sounds`, no recordings. Change a sound there and
-  regenerate.
-- **Board colours**: our own (`Board/BoardTheme.swift`).
+The piece SVGs (`app/Sources/Chess/Board/PieceArt.swift`) are Take Take
+Take's "clean" set, the board colours are their themes, and the sounds
+(`app/Sounds/*.wav`: move, capture, castle, check, checkmate, promotion,
+brilliant, cinematic, game start, low on time) are theirs, all copied from
+taketaketake.com for personal use. They are not ours to publish: replace
+them before making this repo public.

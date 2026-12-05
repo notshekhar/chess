@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Board colours. Each theme is tuned for the app's dark chrome, and its
-/// last-move tint is chosen to read on both square colours.
+/// Board colours: taketaketake.com's themes, already darkened the way the
+/// site does for dark mode (their OKLCH lightness shift, computed once).
 struct BoardTheme: Identifiable, Equatable {
     let id: String
     let label: String
@@ -17,24 +17,24 @@ struct BoardTheme: Identifiable, Equatable {
 
     func isLight(_ index: Int) -> Bool { (index / 8 + index % 8) % 2 == 1 }
 
-    static let violet = BoardTheme(id: "violet", label: "Violet", light: Color(hex: 0xC3C0EA), dark: Color(hex: 0x6B55C9),
-                                   moveOnLight: Color(hex: 0xEFB4E6), moveOnDark: Color(hex: 0xD98AD8))
-    static let lilac = BoardTheme(id: "lilac", label: "Lilac", light: Color(hex: 0xCDC5DE), dark: Color(hex: 0x8E7DB8),
-                                  moveOnLight: Color(hex: 0xCFC5FF), moveOnDark: Color(hex: 0xA897F2))
-    static let walnut = BoardTheme(id: "walnut", label: "Walnut", light: Color(hex: 0xD9C09A), dark: Color(hex: 0xA3734E),
-                                   moveOnLight: Color(hex: 0xA5BC62), moveOnDark: Color(hex: 0x86A046))
-    static let graphite = BoardTheme(id: "graphite", label: "Graphite", light: Color(hex: 0xC0C0C6), dark: Color(hex: 0x5E5E68),
-                                     moveOnLight: Color(hex: 0xAFC8F2), moveOnDark: Color(hex: 0x8CAEE2))
+    static let royal = BoardTheme(id: "royal", label: "Royal", light: Color(hex: 0xADAFE0), dark: Color(hex: 0x5C44D9),
+                                  moveOnLight: Color(hex: 0xE797ED), moveOnDark: Color(hex: 0xE980F1))
+    static let original = BoardTheme(id: "original", label: "Original", light: Color(hex: 0xB0A5CB), dark: Color(hex: 0x8472AC),
+                                     moveOnLight: Color(hex: 0xBBB1FF), moveOnDark: Color(hex: 0x9F90FF))
+    static let coffeehouse = BoardTheme(id: "coffeehouse", label: "Coffeehouse", light: Color(hex: 0xC9AF8A), dark: Color(hex: 0x9E6C47),
+                                        moveOnLight: Color(hex: 0x5F8F3C), moveOnDark: Color(hex: 0x507B2E))
+    static let noir = BoardTheme(id: "noir", label: "Noir", light: Color(hex: 0xC9C9C9), dark: Color(hex: 0x555555),
+                                 moveOnLight: Color(hex: 0xB6ADF1), moveOnDark: Color(hex: 0xA79AF1))
 
-    static let all = [violet, lilac, walnut, graphite]
-    static func named(_ id: String?) -> BoardTheme { all.first { $0.id == id } ?? violet }
+    static let all = [royal, original, coffeehouse, noir]
+    static func named(_ id: String?) -> BoardTheme { all.first { $0.id == id } ?? royal }
 }
 
-/// Colours drawn on top of any theme.
+/// Colours the site uses on top of any theme.
 enum BoardInk {
     static let checkCenter = Color(hex: 0xF1B8AD)
     static let checkEdge = Color(hex: 0xF35342)
-    // Arrows stay translucent so the pieces under them read.
+    // The site draws every arrow at 80% opacity.
     static let engineArrow = Color.white.opacity(0.8)
     static let threatArrow = Color(hex: 0x7D65A9).opacity(0.8)
     static let userArrow = Color(hex: 0xF5B83D).opacity(0.85)

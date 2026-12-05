@@ -9,5 +9,5 @@
 - All chess rules live in Go (`internal/game`); the app never decides legality itself.
 - The app has no Swift dependencies. Keep it that way.
 - `cp` is aliased to `cp -i` on this Mac: scripts use `/bin/cp`.
-- Pieces are the Chessnut set (Apache 2.0, licence in `app/Licenses/`). Sounds come from
-  `go run ./scripts/sounds app/Sounds`: edit the generator, never drop in recorded or copied audio.
+- Piece art and board colours are copied from taketaketake.com for personal use (README › Artwork).
+  Don't publish the repo with them.

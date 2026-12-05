@@ -1,7 +1,8 @@
 import AVFoundation
 
-/// The board's sounds (app/Sounds, synthesized by scripts/sounds): one
-/// sound per move, picked by what the move did.
+/// taketaketake.com's board sounds (app/Sounds, copied from the site for
+/// personal use), played the way the site plays them: one sound per move,
+/// picked by what the move did.
 enum Sound: String, CaseIterable {
     case move, capture, castle, check, checkmate, promotion
     case brilliantStart = "brilliant-move-start"
@@ -11,7 +12,7 @@ enum Sound: String, CaseIterable {
     case gameStart = "game-start"
     case lowOnTime = "low-on-time"
 
-    /// The loudest news wins: checkmate, then check, promotion, castling, capture.
+    /// The site's order: checkmate, then check, promotion, castling, capture.
     static func of(_ ply: Ply) -> Sound {
         if ply.mate { return .checkmate }
         if ply.check { return .check }
@@ -57,7 +58,7 @@ final class SoundPlayer {
     }
 
     /// A celebrated move: the run-up now, the landing when the piece arrives
-    /// (the run-up stops as the landing starts).
+    /// (the site stops the run-up as the landing starts).
     func playFlight(_ start: Sound, then land: Sound, after delay: TimeInterval) {
         play(start)
         guard !silent else { return }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// When the board makes a sound: every move as it
+/// When the board makes a sound, as on taketaketake.com: every move as it
 /// lands, brilliant moves with their own run-up and landing, a new game, and
 /// a clock running low.
 extension AppState {

@@ -41,6 +41,7 @@ type Server struct {
 
 	live       job
 	reviews    reviewQueue
+	reviewMemo *review.Memo // searches every review shares, so a re-review only searches what's new
 	nextReview int
 }
 
@@ -184,7 +185,11 @@ func (s *Server) startReview(p reviewParams) (any, error) {
 	}
 	s.nextReview++
 	id := s.nextReview
-	s.reviews.add(id, func(ctx context.Context) { runReview(ctx, pool, id, p, s.out) })
+	if s.reviewMemo == nil {
+		s.reviewMemo = review.NewMemo()
+	}
+	memo := s.reviewMemo
+	s.reviews.add(id, func(ctx context.Context) { runReview(ctx, pool, memo, id, p, s.out) })
 	return map[string]int{"review": id}, nil
 }
 

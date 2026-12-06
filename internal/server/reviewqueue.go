@@ -7,8 +7,10 @@ import (
 )
 
 // reviewQueue runs reviews one at a time, each with every review engine, so
-// a review keeps going when the app shows another game. A new review is put
-// first in line (it's the game on screen) but never stops the one running.
+// a review keeps going when the app shows another game. A new review is the
+// game on screen, so it goes first: the one running steps aside and carries
+// on right after it. Reviews share a memo of finished searches, so stepping
+// aside costs only the searches cut short.
 type reviewQueue struct {
 	mu      sync.Mutex
 	waiting []queuedReview
@@ -21,16 +23,23 @@ type queuedReview struct {
 }
 
 type runningReview struct {
-	id     int
+	queuedReview
 	cancel context.CancelFunc
 	done   chan struct{}
+	// paused: stepping aside for a newer review, and already back in line.
+	paused bool
 }
 
-// add queues a review and starts it at once if nothing is running.
+// add starts a review at once, pausing the one running into second place.
 func (q *reviewQueue) add(id int, run func(ctx context.Context)) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.waiting = append([]queuedReview{{id, run}}, q.waiting...)
+	if r := q.running; r != nil && !r.paused {
+		r.paused = true
+		q.waiting = slices.Insert(q.waiting, 1, r.queuedReview)
+		r.cancel()
+	}
 	q.startNextLocked()
 }
 
@@ -65,7 +74,7 @@ func (q *reviewQueue) startNextLocked() {
 	next := q.waiting[0]
 	q.waiting = q.waiting[1:]
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &runningReview{id: next.id, cancel: cancel, done: make(chan struct{})}
+	r := &runningReview{queuedReview: next, cancel: cancel, done: make(chan struct{})}
 	q.running = r
 	go func() {
 		next.run(ctx)

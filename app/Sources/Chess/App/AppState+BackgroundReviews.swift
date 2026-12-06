@@ -71,7 +71,7 @@ extension AppState {
     private func saveReview(_ parked: BackgroundReview) throws {
         let store = try store
         guard let saved = try store.load(parked.gameID) else { return }
-        let (rebuilt, ids) = GameTree.rebuild(startFen: saved.startFen, entries: saved.entries)
+        let (rebuilt, ids) = GameTree.rebuild(saved)
         guard rebuilt.mainline.compactMap({ rebuilt[$0].ply?.uci }) == parked.moves else { return }
         let savedIDs = Dictionary(uniqueKeysWithValues: ids.map { ($1, $0) })
         let review = SavedGame.Review(nodes: rebuilt.mainline.compactMap { savedIDs[$0] }, evals: parked.state.evals,

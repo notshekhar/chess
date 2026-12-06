@@ -2,11 +2,13 @@ package lichess
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const livePGN = "[Event \"Rated blitz game\"]\n[White \"alice\"]\n[Black \"bob\"]\n[Result \"*\"]\n\n1. e4 { [%clk 0:05:00] } e5 *\n"
@@ -16,10 +18,15 @@ func fakeLichess(t *testing.T) *Client {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/game/export/AbCd1234", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("clocks") != "true" || !strings.HasPrefix(r.Header.Get("User-Agent"), "chess/") {
-			t.Errorf("export request = %s, UA %q", r.URL, r.Header.Get("User-Agent"))
+		q := r.URL.Query()
+		if q.Get("clocks") != "true" || q.Get("pgnInJson") != "true" || r.Header.Get("Accept") != "application/json" ||
+			!strings.HasPrefix(r.Header.Get("User-Agent"), "chess/") {
+			t.Errorf("export request = %s, accept %q, UA %q", r.URL, r.Header.Get("Accept"), r.Header.Get("User-Agent"))
 		}
-		w.Write([]byte(livePGN))
+		json.NewEncoder(w).Encode(map[string]any{"pgn": livePGN, "lastMoveAt": 1796555038415})
+	})
+	mux.HandleFunc("/api/broadcast/-/-/Round123", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"games":[{"id":"Other999","thinkTime":5},{"id":"Game4567","thinkTime":83}]}`))
 	})
 	mux.HandleFunc("/api/study/Round123/Game4567.pgn", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(strings.ReplaceAll(livePGN, `"*"]`, `"1-0"]`)))
@@ -55,6 +62,27 @@ func TestGameLinksReadEveryShape(t *testing.T) {
 	got, err := c.GameByLink(context.Background(), "https://lichess.org/broadcast/wcc/round-9/Round123/Game4567")
 	if err != nil || got.Live {
 		t.Errorf("broadcast game: %+v, %v", got, err)
+	}
+}
+
+// A live clock runs from when the last move was played: a game says so, a
+// broadcast round says how long the player to move has been thinking.
+func TestLiveGamesSayWhenTheLastMoveWasPlayed(t *testing.T) {
+	c := fakeLichess(t)
+	game, err := c.GameByLink(context.Background(), "https://lichess.org/AbCd1234")
+	if err != nil || game.LastMoveAt != 1796555038415 {
+		t.Errorf("game: %+v, %v", game, err)
+	}
+	chapter, err := c.GameByLink(context.Background(), "https://lichess.org/broadcast/wcc/round-9/Round123/Game4567")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ago := time.Now().UnixMilli() - chapter.LastMoveAt; ago < 82_000 || ago > 85_000 {
+		t.Errorf("broadcast last move %d ms ago, want about 83 s", ago)
+	}
+	study, err := c.GameByLink(context.Background(), "https://lichess.org/study/Round123/Game4567")
+	if err != nil || study.LastMoveAt != 0 {
+		t.Errorf("a study chapter isn't timed: %+v, %v", study, err)
 	}
 }
 

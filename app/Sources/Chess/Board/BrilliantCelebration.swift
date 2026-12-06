@@ -9,11 +9,27 @@ struct BrilliantCelebration: Equatable {
     let from: Int
     let to: Int
     let start: Date
-    /// The wave's colour: brilliant's teal, green for a solved puzzle, gold for a checkmate.
+    /// The wave's colour: brilliant's teal, green for a solved puzzle, gold
+    /// for a checkmate, grey for a draw; a resignation or a flag takes the
+    /// losing side's colour (`loserIsWhite`).
     var wash = Wash.brilliant
+    /// The side that resigned or ran out of time, for those endings.
+    var loserIsWhite: Bool?
+
+    /// The wave's tint on a light or dark square: an ending one side lost
+    /// washes the board in that side's colour, so you see who it was.
+    func tint(onLight: Bool) -> Color {
+        guard let white = loserIsWhite else { return onLight ? wash.light : wash.dark }
+        switch (white, onLight) {
+        case (true, true): return Color(hex: 0xF4F4F4)
+        case (true, false): return Color(hex: 0xC9C6D6)
+        case (false, true): return Color(hex: 0x6F6782)
+        case (false, false): return Color(hex: 0x3D354F)
+        }
+    }
 
     enum Wash {
-        case brilliant, solved, checkmate, draw, great
+        case brilliant, solved, checkmate, draw, resigned, flagged, great
 
         /// A great move lights the squares around it, leaving the rest of the board as it is.
         var dims: Bool { self != .great }
@@ -26,7 +42,8 @@ struct BrilliantCelebration: Equatable {
             case .brilliant: BrilliantCelebration.lightTint
             case .solved: Color(hex: 0x4DDB93)
             case .checkmate: Color(hex: 0xF7C65C)
-            case .draw: Color(hex: 0xC9C6D6)
+            // A resignation or flag without a side (never made) washes like a draw.
+            case .draw, .resigned, .flagged: Color(hex: 0xC9C6D6)
             case .great: Color(hex: 0xA2A1FF)
             }
         }
@@ -36,7 +53,7 @@ struct BrilliantCelebration: Equatable {
             case .brilliant: BrilliantCelebration.darkTint
             case .solved: Color(hex: 0x14B866)
             case .checkmate: Color(hex: 0xE0A22E)
-            case .draw: Color(hex: 0x8D89A0)
+            case .draw, .resigned, .flagged: Color(hex: 0x8D89A0)
             case .great: Color(hex: 0x8A7DFF)
             }
         }
@@ -155,7 +172,7 @@ struct BrilliantWaveLayer: View {
                 for square in 0..<64 {
                     let alpha = celebration.wave(square, at: t)
                     guard alpha > 0.001 else { continue }
-                    let tint = state.theme.isLight(square) ? celebration.wash.light : celebration.wash.dark
+                    let tint = celebration.tint(onLight: state.theme.isLight(square))
                     context.fill(Path(rect(square)), with: .color(tint.opacity(alpha)))
                 }
             }

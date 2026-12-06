@@ -43,12 +43,12 @@ final class GameStore {
         let now = Date().timeIntervalSince1970
         return try withDatabase { db in
             if let id {
-                try db.run("UPDATE games SET title = ?, result = ?, moves = ?, saved_at = ?, data = ? WHERE id = ?",
-                           [title, game.result, moves, now, json, id])
+                try db.run("UPDATE games SET title = ?, result = ?, moves = ?, saved_at = ?, data = ?, live_link = ? WHERE id = ?",
+                           [title, game.result, moves, now, json, game.liveLink as Any, id])
                 if db.changes > 0 { return id }
             }
-            try db.run("INSERT INTO games (title, result, moves, created_at, saved_at, data, kind) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                       [title, game.result, moves, now, now, json, kind.rawValue])
+            try db.run("INSERT INTO games (title, result, moves, created_at, saved_at, data, kind, live_link) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       [title, game.result, moves, now, now, json, kind.rawValue, game.liveLink as Any])
             return db.lastInsertID
         }
     }
@@ -57,10 +57,11 @@ final class GameStore {
     /// as games save themselves.
     func list(_ kind: Kind = .saved) throws -> [SavedGameRow] {
         try withDatabase { db in
-            try db.query("SELECT id, title, result, moves, created_at FROM games WHERE kind = ? ORDER BY created_at DESC, id DESC",
+            try db.query("SELECT id, title, result, moves, created_at, live_link IS NOT NULL FROM games WHERE kind = ? ORDER BY created_at DESC, id DESC",
                          [kind.rawValue]) { row in
                 SavedGameRow(id: sqlite3_column_int64(row, 0), title: columnText(row, 1), result: columnText(row, 2),
-                             moves: Int(sqlite3_column_int64(row, 3)), createdAt: Date(timeIntervalSince1970: sqlite3_column_double(row, 4)))
+                             moves: Int(sqlite3_column_int64(row, 3)), createdAt: Date(timeIntervalSince1970: sqlite3_column_double(row, 4)),
+                             isLive: sqlite3_column_int(row, 5) == 1)
             }
         }
     }
@@ -113,6 +114,8 @@ extension GameStore {
             ALTER TABLE games ADD COLUMN created_at REAL NOT NULL DEFAULT 0;
             UPDATE games SET created_at = (SELECT MIN(later.saved_at) FROM games AS later WHERE later.id >= games.id)
             """),
+        // Kept beside the JSON so the list can mark live games without decoding every game.
+        ("live_link", "ALTER TABLE games ADD COLUMN live_link TEXT"),
     ]
 
     fileprivate func addMissingColumns(_ db: Connection) throws {

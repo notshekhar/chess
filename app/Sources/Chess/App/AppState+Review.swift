@@ -24,10 +24,18 @@ struct ReviewState {
 extension AppState {
     /// Reviews the game on the board, replacing its review so far. Reviews
     /// of other games keep running (AppState+BackgroundReviews).
-    func startReview() {
+    /// `keepingResults`: a game that only grew (a live one) keeps what's
+    /// been found while the new review fills in the rest, so nothing blanks;
+    /// chess-engine remembers its searches, so only the new moves cost time.
+    func startReview(keepingResults: Bool = false) {
         let ids = tree.mainline
         if let id = review.id, review.isRunning { client.fire("cancelReview", ["review": id]) }
+        let old = review
         review = ReviewState(nodes: ids)
+        if keepingResults, ids.starts(with: old.nodes) {
+            review.evals = old.evals
+            review.verdicts = old.verdicts
+        }
         guard !ids.isEmpty, engineName != nil else { return }
         let request = review.request
         let moves = ids.compactMap { tree[$0].ply?.uci }
@@ -67,6 +75,9 @@ extension AppState {
         if receivedInBackground(m.review, { $0.verdicts[m.index] = m }) { return }
         guard review.id == m.review else { return }
         review.verdicts[m.index] = m
+        // Kept as it goes, so a review cut short (the app quit, a live game
+        // left) picks up where it was instead of starting over.
+        scheduleAutosave()
     }
 
     func received(_ d: ReviewDone) {

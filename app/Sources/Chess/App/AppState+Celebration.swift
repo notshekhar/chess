@@ -36,11 +36,32 @@ extension AppState {
         }
     }
 
-    /// A drawn game: the same effect in grey around the last move, with the
-    /// DRAW stamp settling in. No rumble: nobody won.
-    func celebrateDraw() {
-        guard let ply = lastMove else { return }
-        run(BrilliantCelebration(from: ply.from, to: ply.to, start: Date(), wash: .draw))
+    /// A game that ended without a mate on the board, around its last move
+    /// `ply`: DRAW, RESIGNS or TIME (a mate is celebrated as it lands).
+    func celebrateGameEnd(after ply: Ply) {
+        guard !ply.mate, let wash = endingWash else { return }
+        stampEnding(wash, after: ply, loserIsWhite: wash == .draw ? nil : result == "0-1")
+    }
+
+    /// The ending's effect, its stamp and the brilliant chime, so an ending
+    /// watched live isn't missed. No rumble. A draw runs out from the last
+    /// move; a side that resigned or flagged has it run out from its king,
+    /// in its colour, so you see who it was.
+    func stampEnding(_ wash: BrilliantCelebration.Wash, after ply: Ply, loserIsWhite: Bool? = nil) {
+        let king = loserIsWhite.flatMap { white in placement(of: ply.fen).first { $0.value == (white ? "wK" : "bK") }?.key }
+        var party = BrilliantCelebration(from: king ?? ply.from, to: king ?? ply.to, start: Date(), wash: wash)
+        party.loserIsWhite = loserIsWhite
+        run(party)
+        chimeAtTouchdown(of: party)
+    }
+
+    /// How the game on the board ended, read from its result and Termination tag.
+    private var endingWash: BrilliantCelebration.Wash? {
+        switch result {
+        case "1/2-1/2": return .draw
+        case "1-0", "0-1": return tags["Termination"]?.lowercased().contains("time") == true ? .flagged : .resigned
+        default: return nil
+        }
     }
 
     /// Shows a board celebration and clears it when it's done, unless another replaced it.

@@ -109,16 +109,22 @@ private struct GameItem: View {
 
     var body: some View {
         let open = isOpen
+        // The game on the board knows best: it may have just ended, or been stopped.
+        let live = open ? state.following != nil : row.isLive
         HStack(spacing: 8) {
-            mark
+            if live { LiveDot(size: 8).help("Live: still being played") } else { mark }
             Text(row.title).font(Theme.ui(13, open ? .semibold : .regular))
                 .foregroundStyle(open ? Theme.text : Color(hex: 0xd0d0d0)).lineLimit(1)
             Spacer(minLength: 4)
             if hovering {
                 Button { state.deleteSaved(row) } label: { Image(systemName: "trash").font(.system(size: 10.5)) }
                     .buttonStyle(.plain).foregroundStyle(Theme.dim).help("Delete")
+            } else if let unseen = state.unseenMoves[row.id], !open {
+                NewMovesBadge(count: unseen)
             } else if let progress = state.reviewProgress(of: row.id) {
                 ReviewRing(progress: progress)
+            } else if live {
+                Text("LIVE").font(Theme.caps(9.5)).tracking(0.8).foregroundStyle(Theme.fail)
             } else {
                 Text(age(row.createdAt)).font(Theme.ui(11).monospacedDigit()).foregroundStyle(Theme.faint)
             }
@@ -143,6 +149,22 @@ private struct GameItem: View {
         let units: [(Double, String)] = [(31_536_000, "y"), (604_800, "w"), (86_400, "d"), (3600, "h"), (60, "m")]
         for (size, suffix) in units where seconds >= size { return "\(Int(seconds / size))\(suffix)" }
         return "now"
+    }
+}
+
+/// Moves played in a live game since you last looked at it.
+private struct NewMovesBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text("+\(count)")
+            .font(.system(size: 10.5, weight: .bold, design: .rounded).monospacedDigit())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6).frame(height: 17)
+            .background(Capsule().fill(Theme.fail))
+            .contentTransition(.numericText())
+            .animation(Theme.snap, value: count)
+            .help(count == 1 ? "1 new move since you last looked" : "\(count) new moves since you last looked")
     }
 }
 

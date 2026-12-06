@@ -95,6 +95,8 @@ struct MoveRow: Identifiable {
             }
         }
         flush()
+        // Past the game's own end, everything tried is a variation.
+        if let end = tree.gameEnd { rows += tree[end].children.map { MoveRow(kind: .variation(start: $0)) } }
         return rows
     }
 }

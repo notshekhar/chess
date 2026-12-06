@@ -19,6 +19,9 @@ enum SelfCheck {
         scoresRead()
         newTreeResetsCurrent()
         lookingBackKeepsTheGameLive()
+        liveClocksRunBetweenMoves()
+        liveGamesKeepTheirMainline()
+        endingsStampTheLastMove()
         capturesCount()
         soundsFollowTheSite()
         flightsFollowTheSite()
@@ -146,6 +149,92 @@ enum SelfCheck {
 
     /// Looking at an earlier move in a running bot game: the clocks stay live
     /// and the turn is still the game's, not the shown position's.
+    /// A followed live game's side to move ticks down from when its
+    /// opponent's move arrived; looking back shows the clocks as they were.
+    static func liveClocksRunBetweenMoves() {
+        let state = AppState.shared
+        let fen1 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        let fen2 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+        state.tree = GameTree(startFen: AppState.startFen)
+        let e4 = state.tree.add(Ply(san: "e4", uci: "e2e4", fen: fen1, check: false, mate: false, clock: 300), after: GameTree.root)
+        let e5 = state.tree.add(Ply(san: "e5", uci: "e7e5", fen: fen2, check: false, mate: false, clock: 290), after: e4)
+        state.positions[fen2] = PositionInfo(fen: fen2, turn: "w", legal: ["g1f3"], check: false, status: "", threat: nil)
+        state.positions[fen1] = PositionInfo(fen: fen1, turn: "b", legal: ["e7e5"], check: false, status: "", threat: nil)
+        var live = LiveFollow(link: "https://lichess.org/abcdefgh")
+        let now = Date()
+        live.lastMoveSeen = now.addingTimeInterval(-12)
+        state.following = live
+        state.current = e5
+        let white = state.clockReading(white: true, now: now), black = state.clockReading(white: false, now: now)
+        check(state.isTiming && abs(white.seconds - 288) < 0.01 && black.seconds == 290,
+              "a live game's side to move ticks between polls: \(white.seconds) \(black.seconds)")
+        state.current = e4
+        check(!state.isTiming && state.clockReading(white: true, now: now).seconds == 300, "looking back shows the clock as it was")
+        state.following = nil
+        state.positions[fen1] = nil
+        state.positions[fen2] = nil
+        state.tree = GameTree(startFen: AppState.startFen)
+        state.current = GameTree.root
+    }
+
+    /// The players' moves stay the mainline of a game played elsewhere: a
+    /// move tried at its last move is a variation, the site's move takes
+    /// first place when it comes, and saving keeps that order and the end.
+    static func liveGamesKeepTheirMainline() {
+        let fens = ["rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+                    "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                    "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"]
+        let e4 = Ply(san: "e4", uci: "e2e4", fen: fens[0], check: false, mate: false, clock: 300)
+        let e5 = Ply(san: "e5", uci: "e7e5", fen: fens[1], check: false, mate: false, clock: 298)
+        let c5 = Ply(san: "c5", uci: "c7c5", fen: fens[2], check: false, mate: false, clock: -1)
+        var tree = GameTree(startFen: AppState.startFen)
+        let tip = tree.adoptGame([e4])
+        let tried = tree.add(c5, after: tip)
+        check(tree.mainline == [tip] && tree.line(through: tried).last == tried, "a move tried at a live game's end is a variation")
+        let played = tree.adoptGame([e4, e5])
+        check(tree.mainline == [tip, played] && tree[tip].children == [played, tried], "the players' move comes first when it arrives")
+        check(tree.adoptGame([e4]) == played && tree.mainline == [tip, played], "an older, shorter answer from the site changes nothing")
+        let rows = MoveRow.build(tree)
+        check(rows.contains { if case .variation(let s) = $0.kind { return s == tried } else { return false } }, "the tried move is listed as a variation")
+
+        let saved = SavedGame(startFen: AppState.startFen, entries: tree.entries, current: tried, tags: [:], result: "*",
+                              flipped: false, review: nil, analyses: nil, thinkTimes: nil, liveLink: "https://lichess.org/abcdefgh", gameEnd: tree.gameEnd)
+        let (rebuilt, _) = GameTree.rebuild(saved)
+        check(rebuilt.mainline == [tip, played] && rebuilt[tip].children == [played, tried] && rebuilt.gameEnd == played,
+              "saving keeps the players' move first, the ids and the game's end")
+
+        let later = LoadedGame(tags: [:], startFen: AppState.startFen, plies: [e4, e5, c5], result: "*")
+        check(saved.adopting(LoadedGame(tags: [:], startFen: AppState.startFen, plies: [e4, e5], result: "*"), stillLive: true) == nil,
+              "a sync with nothing new changes nothing")
+        let synced = saved.adopting(later, stillLive: true)
+        check(synced?.newMoves == 1 && synced?.game.liveLink != nil, "a background sync counts the new move")
+        let ended = saved.adopting(LoadedGame(tags: [:], startFen: AppState.startFen, plies: [e4, e5], result: "1-0"), stillLive: false)
+        check(ended?.game.liveLink == nil && ended?.game.result == "1-0", "a game that ended stops being live")
+    }
+
+    /// Stepping onto a finished game's last move stamps how it ended: a draw
+    /// around that move (not the one before), a resignation or flag from the
+    /// losing king in its colour; a mate isn't restamped.
+    static func endingsStampTheLastMove() {
+        let state = AppState.shared
+        let fens = ["rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+                    "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1".replacingOccurrences(of: "rnbqkbnr/pppppppp/8", with: "rnbqkb1r/pppppppp/5n2")]
+        let plies = [Ply(san: "Nf3", uci: "g1f3", fen: fens[0], check: false, mate: false, clock: -1),
+                     Ply(san: "Nf6", uci: "g8f6", fen: fens[1], check: false, mate: false, clock: -1)]
+        for (result, termination, wash) in [("1/2-1/2", "Normal", BrilliantCelebration.Wash.draw), ("1-0", "Normal", .resigned), ("0-1", "Time forfeit", .flagged)] {
+            state.present(LoadedGame(tags: ["Termination": termination], startFen: AppState.startFen, plies: plies, result: result))
+            let line = state.tree.mainline
+            state.go(to: line[0], animated: false)
+            state.go(to: line[1])
+            // A draw runs from the last move; a loss from the losing king (White's e1, Black's e8), in its colour.
+            let origin = wash == .draw ? plies[1].to : result == "1-0" ? Square.index("e8") : Square.index("e1")
+            check(state.celebration?.wash == wash && state.celebration?.to == origin && state.celebration?.loserIsWhite == (wash == .draw ? nil : result == "0-1"),
+                  "\(result) by \(termination) stamps \(wash) from the right square and side: \(String(describing: state.celebration))")
+        }
+        state.celebration = nil
+        state.present(LoadedGame(tags: [:], startFen: AppState.startFen, plies: [], result: "*"))
+    }
+
     static func lookingBackKeepsTheGameLive() {
         let state = AppState.shared
         state.tree = GameTree(startFen: AppState.startFen)
@@ -261,6 +350,14 @@ enum SelfCheck {
         check(AppState.historyTitle("You won by checkmate", bot: "Club") == "Won vs Club"
               && AppState.historyTitle("Club won on time", bot: "Club") == "Lost vs Club"
               && AppState.historyTitle("Draw by stalemate", bot: "Club") == "Drew vs Club", "bot game titles")
+        var live = game
+        live.liveLink = "https://lichess.org/abcdefgh"
+        let liveID = try? store.save(live, title: "Live", moves: 2, id: nil)
+        let listed = ((try? store.list()) ?? []).first { $0.id == liveID }
+        check(listed?.isLive == true && ((try? liveID.flatMap(store.load)) ?? nil)?.liveLink == live.liveLink,
+              "a live game is listed as live and keeps its link")
+        _ = try? store.save(game, title: "Live", moves: 2, id: liveID)
+        check(((try? store.list()) ?? []).first { $0.id == liveID }?.isLive == false, "a game saved after it ends isn't live")
         oldDatabaseGainsKinds()
     }
 

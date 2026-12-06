@@ -34,7 +34,7 @@ func stockfish(t *testing.T) *engine.Engine {
 func TestReviewScholarsMate(t *testing.T) {
 	moves := []string{"e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7"}
 	var got collect
-	sum, err := Run(context.Background(), []Analyzer{stockfish(t)}, chess.StartFEN, moves, 10, Blitz, &got)
+	sum, err := Run(context.Background(), []Analyzer{stockfish(t)}, nil, chess.StartFEN, moves, 10, Blitz, &got)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestReviewScholarsMate(t *testing.T) {
 }
 
 func TestReviewRejectsIllegalMove(t *testing.T) {
-	_, err := Run(context.Background(), []Analyzer{stockfish(t)}, chess.StartFEN, []string{"e2e5"}, 4, Blitz, &collect{})
+	_, err := Run(context.Background(), []Analyzer{stockfish(t)}, nil, chess.StartFEN, []string{"e2e5"}, 4, Blitz, &collect{})
 	if err == nil {
 		t.Error("illegal move accepted")
 	}

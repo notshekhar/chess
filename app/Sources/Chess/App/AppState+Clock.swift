@@ -39,11 +39,11 @@ extension AppState {
             return ClockReading(seconds: max(0, left), countsDown: true)
         }
         if let seconds = clock(white: white) {
-            return ClockReading(seconds: Double(seconds), countsDown: true)
+            return ClockReading(seconds: max(0, Double(seconds) - liveThinking(white: white, now: now)), countsDown: true)
         }
         // Before a side's first move its clock shows the starting time.
         if let base = timeControl.base, hasGameClocks {
-            return ClockReading(seconds: Double(base), countsDown: true)
+            return ClockReading(seconds: max(0, Double(base) - liveThinking(white: white, now: now)), countsDown: true)
         }
         let path = tree.path(to: current)
         var used = path.filter { tree.isWhiteMove($0) == white }.compactMap { thinkTimes[$0] }.reduce(0, +)
@@ -56,6 +56,7 @@ extension AppState {
     /// clock always runs.
     var isTiming: Bool {
         if let match, match.isRunning { return true }
+        if isAtLiveTip { return hasGameClocks }
         guard node.children.isEmpty, clock(white: true) == nil, clock(white: false) == nil else { return false }
         return current == GameTree.root || thinkTimes[current] != nil
     }
@@ -65,6 +66,18 @@ extension AppState {
     func clockIsLit(white: Bool) -> Bool {
         if let match, match.isRunning { return tree.whiteToMove(match.tip) == white }
         return position?.whiteToMove == white && position?.isOver != true
+    }
+
+    /// On the latest move of a game being followed live, where its clock runs.
+    private var isAtLiveTip: Bool {
+        following != nil && current == (tree.mainline.last ?? GameTree.root)
+    }
+
+    /// How long the side to move in a followed live game has been thinking,
+    /// so its clock runs between polls instead of jumping on each move.
+    private func liveThinking(white: Bool, now: Date) -> Double {
+        guard isAtLiveTip, let following, position?.whiteToMove == white, position?.isOver != true else { return 0 }
+        return max(0, now.timeIntervalSince(following.lastMoveSeen))
     }
 
     private var hasGameClocks: Bool {

@@ -44,11 +44,22 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   game link (`lichess.org/AbCd1234`) or a broadcast/study game link.
 - **Live games**: a link to a game still being played (a chess.com event
   game, a Lichess game or broadcast) opens on its latest move and is
-  followed: new moves arrive every 5 s, a red **LIVE** pill shows in the top
-  bar (click it to stop), and you can analyse anywhere in the game meanwhile.
-  The review is redone each minute and in full when the game ends. A
-  chess.com player's own live game can't be followed: chess.com only
-  publishes it once it's over.
+  followed: new moves arrive every 3 s, the side to move's clock runs
+  (from the real time of the last move where Lichess gives it), a red
+  **LIVE** pill shows in the top bar (click it to stop; ↻ beside it syncs
+  now), and you can analyse anywhere meanwhile. The players' moves are
+  always the mainline: a move you try, even at the latest position, is a
+  variation, saved with the game. The review keeps up move by move without
+  starting over. Switch to another game and a live one keeps syncing in the
+  background: the games list marks it with a red dot and counts the moves
+  you haven't seen (**+3**); it follows again when you open it, until it
+  ends. A chess.com player's own live game can't be followed: chess.com
+  only publishes it once it's over.
+- **Imported games** keep the game as played: moves tried after its last
+  move are variations too. A game that ends without a mate gets its stamp
+  and a chime, live or when you step onto its last move: **DRAW** half
+  white, half black; **RESIGNS** or **TIME** in the losing side's colour,
+  the wave running out from that side's king.
 - **Play bot** (**⌘P**): pick one of 12 bots, Pebble (≈250) to Stockfish
   (3200), each with its rating; a clock (1+0 to 30+0, with increments such as 10+15) and
   your colour. The game runs on real clocks: the bot takes a random think
@@ -180,8 +191,10 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
 - **Reviews run in the background**: open another game and a saved game's
   review carries on; the games list shows a ring and percent on every game
   being reviewed, and opening one again shows its review where it's got to.
-  Finished reviews are written into their game. Reviews take turns, the one
-  you asked for last going next.
+  Finished reviews are written into their game, and one cut short picks up
+  where it was. The review you asked for last runs first; the one it pauses
+  carries on after it. Reviews share every position already searched, so
+  a rerun or a grown live game only searches what's new.
 - **Stockfish card**: eval, depth (stops at 18, **Go deeper** takes it to 20, keeping the depth-18 lines up while Stockfish, which can only restart a search, climbs back past them), 1–5
   lines, on/off.
 - **Game card** (loaded games): who won and how, the eval graph with notable

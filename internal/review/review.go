@@ -83,8 +83,9 @@ type searched struct {
 // only-move apart from a merely best one), spread over the engines in pool,
 // and reports results in game order as they come in.
 //
-// speed picks the game-rating model (SpeedOf reads it from a TimeControl tag).
-func Run(ctx context.Context, pool []Analyzer, startFEN string, moves []string, depth int, speed Speed, sink Sink) (*Summary, error) {
+// speed picks the game-rating model (SpeedOf reads it from a TimeControl tag);
+// memo (may be nil) skips positions an earlier review already searched.
+func Run(ctx context.Context, pool []Analyzer, memo *Memo, startFEN string, moves []string, depth int, speed Speed, sink Sink) (*Summary, error) {
 	pos, err := chess.ParseFEN(startFEN)
 	if err != nil {
 		return nil, err
@@ -94,7 +95,7 @@ func Run(ctx context.Context, pool []Analyzer, startFEN string, moves []string, 
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	results, wait := searchAll(ctx, pool, positions, depth)
+	results, wait := searchAll(ctx, pool, memo, positions, depth)
 	defer wait()
 	defer cancel()
 	tally := newTally(positions[0].SideToMove())

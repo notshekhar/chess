@@ -164,20 +164,19 @@ extension AppState {
         tags["Result"] = result
         tags["Termination"] = termination
         if engineBeforeMatch { setEngine(true) }
-        celebrateEnding(youWon: youWon, drawn: winnerWhite == nil, mate: how == "checkmate")
+        celebrateEnding(youWon: youWon, mate: how == "checkmate")
         recordBotGame()
         startReview()
     }
 
-    /// A win throws confetti (with the rumble, which a mate brings on its own);
-    /// a draw gets its grey stamp; a loss just ends.
-    private func celebrateEnding(youWon: Bool, drawn: Bool, mate: Bool) {
+    /// A win throws confetti (with the rumble, which a mate brings on its
+    /// own); any ending but a mate stamps how it ended: DRAW, RESIGNS, TIME.
+    private func celebrateEnding(youWon: Bool, mate: Bool) {
         if youWon {
             throwConfetti(after: mate ? BrilliantCelebration.touchdown : 0)
             if !mate { Haptics.rumble(after: 0) }
-        } else if drawn {
-            celebrateDraw()
         }
+        if let ply = lastMove { celebrateGameEnd(after: ply) }
     }
 
     private func matchTags(bot: BotLevel, youPlayWhite: Bool) -> [String: String] {

@@ -162,6 +162,10 @@ struct FetchedGame: Codable {
     let live: Bool
     let white: String
     let black: String
+    /// When the last move was played (unix ms), if the site says; else 0.
+    let lastMoveAt: Int64
+
+    var lastMoveDate: Date? { lastMoveAt > 0 ? Date(timeIntervalSince1970: Double(lastMoveAt) / 1000) : nil }
 }
 
 /// A game in a player's list, on chess.com or Lichess (chess-engine gives both this shape).

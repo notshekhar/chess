@@ -133,8 +133,15 @@ final class AppState {
     func toggleSidebar() { withAnimation(Theme.snap) { showSidebar.toggle() } }
     @ObservationIgnored private(set) lazy var chessCom = OnlineBrowser(site: .chessCom, client: client)
     @ObservationIgnored private(set) lazy var lichess = OnlineBrowser(site: .lichess, client: client)
-    /// A live game being followed, if the board shows one.
-    var following: LiveFollow?
+    /// A live game being followed, if the board shows one. Saved with the
+    /// game, so switching away and back picks the follow up again.
+    var following: LiveFollow? {
+        didSet { scheduleAutosave() }
+    }
+    /// The sync button's check is under way.
+    var liveSyncing = false
+    /// Moves that came into saved live games while they weren't on the board, by game.
+    var unseenMoves: [Int64: Int] = [:]
 
     enum ImportTab: Hashable { case paste, chessCom, lichess, saved }
 
@@ -166,6 +173,7 @@ final class AppState {
             }
             inspect(current)
             restartAnalysis()
+            watchLiveGames()
         }
     }
 
@@ -196,6 +204,9 @@ final class AppState {
             celebrate(flight)
         } else if animated, tree[id].parent == current, let ply = tree[id].ply, ply.mate {
             celebrateMate(ply)
+        } else if animated, tree[id].parent == current, id == tree.gameEnd, let ply = tree[id].ply {
+            // Stepping onto how the game ended; `current` is still the move before.
+            celebrateGameEnd(after: ply)
         }
         current = id
         turnStarted = Date()

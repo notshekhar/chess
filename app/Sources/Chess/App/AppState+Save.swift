@@ -53,6 +53,7 @@ extension AppState {
             return
         }
         restore(saved, gameID: row.id)
+        unseenMoves[row.id] = nil
         savedID = row.id
         savedTitle = row.title
         showImport = false
@@ -81,7 +82,7 @@ extension AppState {
             : SavedGame.Review(nodes: review.nodes, evals: review.evals, verdicts: review.verdicts, summary: review.summary)
         return SavedGame(startFen: tree[GameTree.root].fen, entries: tree.entries, current: current,
                          tags: tags, result: result, flipped: flipped, review: reviewed, analyses: live.finished,
-                         thinkTimes: thinkTimes)
+                         thinkTimes: thinkTimes, liveLink: following?.link, gameEnd: tree.gameEnd)
     }
 
     /// A chess.com or bot game is named by who you played: "vs Shashi". Other games
@@ -104,7 +105,7 @@ extension AppState {
     }
 
     private func restore(_ saved: SavedGame, gameID: Int64) {
-        let (rebuilt, ids) = GameTree.rebuild(startFen: saved.startFen, entries: saved.entries)
+        let (rebuilt, ids) = GameTree.rebuild(saved)
         leaveShownGame()
         tree = rebuilt
         tags = saved.tags
@@ -122,13 +123,17 @@ extension AppState {
         tracker = PieceTracker()
         tracker.update(to: placement(of: saved.startFen))
         // A review still running in the background (a re-run, say) comes
-        // back on screen first; else the saved one; else it runs again.
+        // back on screen first; else the saved one, which, if it was cut
+        // short or the game grew since, keeps what it found and reviews the rest.
         if resumeBackgroundReview(for: gameID) {
-        } else if let r = saved.review, r.summary != nil {
+        } else if let r = saved.review {
             review = ReviewState(nodes: r.nodes.compactMap { ids[$0] }, evals: r.evals, verdicts: r.verdicts, summary: r.summary)
+            if r.summary == nil || review.nodes != tree.mainline { startReview(keepingResults: true) }
         } else {
             startReview()
         }
         go(to: ids[saved.current] ?? GameTree.root, animated: false)
+        // Left while it was live: catch up on the moves missed, and keep following.
+        if let link = saved.liveLink, saved.result == "*" { follow(link, checkNow: true) }
     }
 }

@@ -75,29 +75,91 @@ func exportPath(link string) string {
 }
 
 // GameByLink reads the linked game as it stands; a game still being played
-// (Result "*") comes back Live so the app can keep following it.
+// (Result "*") comes back Live so the app can keep following it, with when
+// its last move was played when Lichess says (for the running clock).
 func (c *Client) GameByLink(ctx context.Context, link string) (*online.Fetched, error) {
 	path := exportPath(link)
 	if path == "" {
 		return nil, ErrNotAGameLink
 	}
-	res, err := c.get(ctx, path, "application/x-chess-pgn")
+	if m := chapterLink.FindStringSubmatch(link); m != nil {
+		return c.chapter(ctx, path, link, m[1], m[2])
+	}
+	return c.game(ctx, path)
+}
+
+// game reads a Lichess game as JSON, which carries lastMoveAt beside the PGN.
+func (c *Client) game(ctx context.Context, path string) (*online.Fetched, error) {
+	var got struct {
+		PGN        string `json:"pgn"`
+		LastMoveAt int64  `json:"lastMoveAt"` // ms
+	}
+	if err := c.getJSON(ctx, path+"&pgnInJson=true", &got); err != nil {
+		return nil, err
+	}
+	return fetched(got.PGN, got.LastMoveAt)
+}
+
+// chapter reads a study or broadcast chapter's PGN. A broadcast's round says
+// how long the player to move has been thinking, which dates the last move.
+func (c *Client) chapter(ctx context.Context, path, link, roundID, chapterID string) (*online.Fetched, error) {
+	body, err := c.getText(ctx, path, "application/x-chess-pgn")
 	if err != nil {
-		if errors.Is(err, ErrNoPlayer) {
-			return nil, errors.New("Lichess has no game at that link")
+		return nil, err
+	}
+	var lastMoveAt int64
+	if strings.Contains(link, "/broadcast/") {
+		lastMoveAt = c.lastMoveInRound(ctx, roundID, chapterID)
+	}
+	return fetched(body, lastMoveAt)
+}
+
+// lastMoveInRound is when the chapter's last move was played, from the
+// round's thinkTime (seconds); 0 if the round doesn't say.
+func (c *Client) lastMoveInRound(ctx context.Context, roundID, chapterID string) int64 {
+	var round struct {
+		Games []struct {
+			ID        string `json:"id"`
+			ThinkTime *int64 `json:"thinkTime"`
+		} `json:"games"`
+	}
+	if err := c.getJSON(ctx, "/api/broadcast/-/-/"+roundID, &round); err != nil {
+		return 0
+	}
+	for _, g := range round.Games {
+		if g.ID == chapterID && g.ThinkTime != nil {
+			return time.Now().UnixMilli() - *g.ThinkTime*1000
 		}
-		return nil, err
 	}
-	defer res.Body.Close()
-	body, err := io.ReadAll(res.Body)
-	if err != nil {
-		return nil, err
-	}
-	pgn := string(body)
+	return 0
+}
+
+func fetched(pgn string, lastMoveAt int64) (*online.Fetched, error) {
 	if strings.TrimSpace(pgn) == "" {
 		return nil, errors.New("Lichess sent an empty game")
 	}
-	return &online.Fetched{PGN: pgn, Live: tagValue(pgn, "Result") == "*", White: tagValue(pgn, "White"), Black: tagValue(pgn, "Black")}, nil
+	return &online.Fetched{PGN: pgn, Live: tagValue(pgn, "Result") == "*", White: tagValue(pgn, "White"), Black: tagValue(pgn, "Black"), LastMoveAt: lastMoveAt}, nil
+}
+
+func (c *Client) getText(ctx context.Context, path, accept string) (string, error) {
+	res, err := c.get(ctx, path, accept)
+	if err != nil {
+		if errors.Is(err, ErrNoPlayer) {
+			return "", errors.New("Lichess has no game at that link")
+		}
+		return "", err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	return string(body), err
+}
+
+func (c *Client) getJSON(ctx context.Context, path string, into any) error {
+	body, err := c.getText(ctx, path, "application/json")
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(body), into)
 }
 
 // apiGame is one line of the player games stream.

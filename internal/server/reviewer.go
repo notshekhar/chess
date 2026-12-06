@@ -31,8 +31,8 @@ func (s reviewSink) Move(m review.MoveResult) {
 	s.out.emit("reviewMove", map[string]any{"review": s.id, "index": m.Index, "class": m.Class, "best": m.Best, "accuracy": m.Accuracy, "idea": m.Idea})
 }
 
-func runReview(ctx context.Context, pool []review.Analyzer, id int, p reviewParams, out *writer) {
-	sum, err := review.Run(ctx, pool, p.StartFEN, p.Moves, reviewDepth, review.SpeedOf(p.TimeControl), reviewSink{id: id, out: out})
+func runReview(ctx context.Context, pool []review.Analyzer, memo *review.Memo, id int, p reviewParams, out *writer) {
+	sum, err := review.Run(ctx, pool, memo, p.StartFEN, p.Moves, reviewDepth, review.SpeedOf(p.TimeControl), reviewSink{id: id, out: out})
 	switch {
 	case ctx.Err() != nil:
 	case err != nil:

@@ -13,8 +13,9 @@ import SwiftUI
 /// the settle time; CHESS_SHOT_LINK=url opens a game link (following it if
 /// live). CHESS_SHOT_PUZZLES opens puzzles; CHESS_SHOT_PUZZLE_SOLVE=n then
 /// plays the next n solution moves, or CHESS_SHOT_PUZZLE_RETRY=n opens the
-/// path's nth played tile again. CHESS_SHOT_QUICK=path also draws the
-/// menu bar's board to that file; CHESS_SHOT_ENDING=win|draw plays a bot
+/// path's nth played tile again. CHESS_SHOT_TRY_MOVE (with CHESS_SHOT_LINK)
+/// tries a move at a live game's end. CHESS_SHOT_QUICK=path also draws the
+/// menu bar's board to that file; CHESS_SHOT_ENDING=win|draw|resign plays a bot
 /// game's won or drawn ending before the settle time; CHESS_SHOT_REPLY=uci (with
 /// CHESS_SHOT_MATCH) plays that reply, then CHESS_SHOT_LOOK_BACK steps back to the
 /// start or CHESS_SHOT_PREMOVES=uci,uci queues premoves while the bot thinks; CHESS_SHOT_DEEPER presses Go deeper once the search is done;
@@ -63,6 +64,12 @@ enum WindowShot {
                 state.openLink(link)
                 await waitFor { !state.tree.mainline.isEmpty || state.notice != nil }
                 FileHandle.standardError.write(Data("chess shot: link opened · plies \(state.tree.mainline.count) · live \(state.following != nil) · \(state.notice ?? "ok")\n".utf8))
+                // CHESS_SHOT_TRY_MOVE tries the first legal move at the live game's end, as a variation.
+                if env["CHESS_SHOT_TRY_MOVE"] != nil {
+                    await waitFor { state.position?.legal.isEmpty == false }
+                    if let uci = state.position?.legal.first { state.play(uci) }
+                    await waitFor { state.current != state.tree.gameEnd }
+                }
             }
             if env["CHESS_SHOT_OPEN_SAVED"] != nil {
                 // Swap the shown game for the newest save, as a sidebar click does.
@@ -140,7 +147,8 @@ enum WindowShot {
             }
             switch env["CHESS_SHOT_ENDING"] {
             case "win": state.throwConfetti(after: 0)
-            case "draw": state.celebrateDraw()
+            case "draw": if let ply = state.lastMove { state.stampEnding(.draw, after: ply) }
+            case "resign": if let ply = state.lastMove { state.stampEnding(.resigned, after: ply, loserIsWhite: false) }
             default: break
             }
             if env["CHESS_SHOT_DEEPER"] != nil {
@@ -155,7 +163,7 @@ enum WindowShot {
             if let name = env["CHESS_SHOT_SAVE"] { state.saveGame(named: name) }
             if let quick = env["CHESS_SHOT_QUICK"] { _ = saveQuickBoard(state, to: URL(fileURLWithPath: quick)) }
             let saved = save(to: URL(fileURLWithPath: out))
-            FileHandle.standardError.write(Data("chess shot: \(saved ? out : "failed") · engine \(state.engineName ?? state.engineProblem ?? "-") · plies \(state.tree.mainline.count) · reviewed \(state.review.verdicts.count) · stored searches \(state.live.finished.count) · depth \(state.liveDepth.map(String.init) ?? "-") · nodes \(state.live.analysis?.nodes ?? 0)\(matchLine(state)) · following \(state.following != nil)\n".utf8))
+            FileHandle.standardError.write(Data("chess shot: \(saved ? out : "failed") · engine \(state.engineName ?? state.engineProblem ?? "-") · plies \(state.tree.mainline.count) · reviewed \(state.review.verdicts.count) · stored searches \(state.live.finished.count) · depth \(state.liveDepth.map(String.init) ?? "-") · nodes \(state.live.analysis?.nodes ?? 0)\(matchLine(state)) · following \(state.following != nil) · mainline \(state.tree.mainline.count) · on variation \(!state.tree.mainline.contains(state.current) && state.current != GameTree.root) · unseen \(state.unseenMoves)\n".utf8))
             state.evalBarOnly = barBefore
             (state.botChoice, state.clockChoice, state.colourChoice) = botBefore
             (state.theme, state.pieceSet, state.soundSet) = looksBefore

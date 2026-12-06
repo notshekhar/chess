@@ -4,10 +4,12 @@ import SwiftUI
 /// and broadcasts), and following one that is still being played: new moves
 /// are added to the game as they come, while you analyse anywhere in it.
 extension AppState {
-    /// How often a live game is asked for its new moves.
-    static let livePollInterval: Duration = .seconds(5)
-    /// A live game's review is redone at most this often, and once at the end.
-    static let liveReviewEvery: TimeInterval = 60
+    /// How often a live game is asked for its new moves: quick enough that a
+    /// move shows within a few seconds, slow enough to be a polite API client.
+    static let livePollInterval: Duration = .seconds(3)
+    /// A broadcast's think time is in whole seconds, so its date for the last
+    /// move wobbles by up to a second from poll to poll.
+    static let clockSlack: TimeInterval = 1
 
     /// Opens a game link; a live one is followed until it ends.
     func openLink(_ link: String, from browser: OnlineBrowser? = nil) {
@@ -21,7 +23,7 @@ extension AppState {
                 if fetched.live {
                     // A game being played is watched from its latest move.
                     last()
-                    follow(link)
+                    follow(link, lastMove: fetched.lastMoveDate)
                 }
             } catch {
                 if let browser { browser.fail(error.localizedDescription) } else { notice = error.localizedDescription }
@@ -31,45 +33,84 @@ extension AppState {
 
     func stopFollowing() { following = nil }
 
-    /// Polls the link while the game is live and this game is still on the board.
-    private func follow(_ link: String) {
-        let live = LiveFollow(link: link)
+    /// Polls the link while the game is live and this game is still on the
+    /// board; `checkNow` asks at once, for a game reopened after a while.
+    func follow(_ link: String, lastMove: Date? = nil, checkNow: Bool = false) {
+        var live = LiveFollow(link: link)
+        live.lastMoveSeen = lastMove ?? Date()
+        if tree.gameEnd == nil { tree.gameEnd = tree.mainline.last ?? GameTree.root }
         following = live
         Task {
+            var wait = !checkNow
             while following == live {
-                try? await Task.sleep(for: Self.livePollInterval)
+                if wait { try? await Task.sleep(for: Self.livePollInterval) }
+                wait = true
                 guard following == live else { return }
-                guard let fetched = try? await client.call("gameByLink", ["url": link], as: FetchedGame.self),
-                      let game = try? await client.call("load", ["text": fetched.pgn], as: LoadedGame.self),
-                      following == live else { continue }
-                merge(game)
-                if !fetched.live { finishFollowing(game) }
+                try? await checkLive(live)
             }
         }
     }
 
-    /// Adds the moves the board hasn't seen to the end of the game. If you
-    /// were on the last move you're carried along; anywhere else you stay put.
-    private func merge(_ game: LoadedGame) {
-        let line = tree.mainline
-        guard game.plies.count > line.count,
-              zip(line, game.plies).allSatisfy({ tree[$0.0].ply?.uci == $0.1.uci }) else { return }
-        let wasAtEnd = current == (line.last ?? GameTree.root)
-        var tip = line.last ?? GameTree.root
-        for ply in game.plies[line.count...] { tip = tree.add(ply, after: tip) }
-        if wasAtEnd { go(to: tip) }
-        if let started = following?.reviewedAt, Date().timeIntervalSince(started) >= Self.liveReviewEvery {
-            following?.reviewedAt = Date()
-            startReview()
+    /// The sync button: looks at the site now, saying so if it can't.
+    func syncLiveNow() {
+        guard let live = following, !liveSyncing else { return }
+        liveSyncing = true
+        Task {
+            defer { liveSyncing = false }
+            do { try await checkLive(live) } catch { notice = "Couldn't sync: \(error.localizedDescription)" }
         }
     }
 
-    /// The game ended: take its result and review it in full.
+    /// One look at the site for the game being followed.
+    private func checkLive(_ live: LiveFollow) async throws {
+        let (fetched, game) = try await fetchLive(live.link)
+        guard following == live else { return }
+        merge(game, lastMove: fetched.lastMoveDate)
+        if !fetched.live { finishFollowing(game) }
+    }
+
+    /// A live game as the site has it now, read into moves.
+    func fetchLive(_ link: String) async throws -> (FetchedGame, LoadedGame) {
+        let fetched = try await client.call("gameByLink", ["url": link], as: FetchedGame.self)
+        return (fetched, try await client.call("load", ["text": fetched.pgn], as: LoadedGame.self))
+    }
+
+    /// Brings in the game as the site has it. Its moves are walked down the
+    /// tree as the game's own (first) moves, so what you tried on the board
+    /// becomes variations and a site's correction or late clock wins. You're
+    /// carried along if you were on its last move; anywhere else you stay put.
+    private func merge(_ game: LoadedGame, lastMove: Date?) {
+        var next = tree
+        let tip = next.adoptGame(game.plies)
+        let oldEnd = tree.gameEnd ?? tree.mainline.last ?? GameTree.root
+        let oldLine = tree.mainline
+        settleClock(lastMove: lastMove, newMove: tip != oldEnd)
+        guard tip != oldEnd || next.timedMainline != tree.timedMainline else { return }
+        let wasAtEnd = current == oldEnd
+        tree = next
+        if wasAtEnd, tip != oldEnd { go(to: tip) }
+        if tree.mainline != oldLine { startReview(keepingResults: true) }
+    }
+
+    /// The live clock runs from the site's time for the last move when it
+    /// gives one (so it's right even on the first poll after reopening),
+    /// else from when a new move reached us.
+    private func settleClock(lastMove: Date?, newMove: Bool) {
+        guard let seen = following?.lastMoveSeen else { return }
+        let next = lastMove ?? (newMove ? Date() : seen)
+        // Every poll re-dates it; only a real change is worth a save.
+        if abs(next.timeIntervalSince(seen)) > Self.clockSlack { following?.lastMoveSeen = next }
+    }
+
+    /// The game ended: take its result and finish its review.
     private func finishFollowing(_ game: LoadedGame) {
         following = nil
         result = game.result
         tags = game.tags
-        startReview()
+        // Watching the end as it happens: a mate celebrated itself as it came
+        // in; a draw, resignation or flag is only known now.
+        if current == tree.gameEnd, let ply = lastMove { celebrateGameEnd(after: ply) }
+        startReview(keepingResults: true)
     }
 
     /// Whether the user (the username last listed on that site) had black.
@@ -85,7 +126,10 @@ extension AppState {
 struct LiveFollow: Equatable {
     let id = UUID()
     let link: String
-    var reviewedAt = Date()
+    /// When the game's latest move was played: the side to move's clock
+    /// runs from here. Lichess says; for chess.com events it's when the move
+    /// reached us, up to one poll late.
+    var lastMoveSeen = Date()
 
     static func == (a: LiveFollow, b: LiveFollow) -> Bool { a.id == b.id }
 }

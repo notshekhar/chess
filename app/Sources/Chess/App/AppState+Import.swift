@@ -75,6 +75,9 @@ extension AppState {
         var tree = GameTree(startFen: game.startFen)
         var parent = GameTree.root
         for ply in game.plies { parent = tree.add(ply, after: parent) }
+        // The game as played stays the mainline: anything tried after its
+        // last move is a variation. A bare position (or a puzzle) is open.
+        tree.gameEnd = game.plies.isEmpty ? nil : parent
         self.tree = tree
         savedID = nil
         historyID = nil

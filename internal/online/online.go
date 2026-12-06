@@ -34,4 +34,7 @@ type Fetched struct {
 	Live  bool   `json:"live"`
 	White string `json:"white"` // usernames, so the board can turn to the user's side
 	Black string `json:"black"`
+	// LastMoveAt is when the last move was played (unix ms), when the site
+	// says, so a live clock runs from the real moment; 0 when it doesn't.
+	LastMoveAt int64 `json:"lastMoveAt"`
 }

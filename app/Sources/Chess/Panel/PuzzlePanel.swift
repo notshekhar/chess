@@ -15,7 +15,7 @@ struct PuzzlePanel: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             PuzzleStatus(session: state.puzzle)
             ThemePicker()
-            actions
+            PuzzleActions()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .card(padding: 14)
@@ -31,8 +31,15 @@ struct PuzzlePanel: View {
             StartOverButton()
         }
     }
+}
 
-    @ViewBuilder private var actions: some View {
+/// What you can do now: hint, solution, restart and skip while solving;
+/// restart, analyse and next once it's over. The panel and the menu bar's
+/// Puzzles tab share it.
+struct PuzzleActions: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
         if let session = state.puzzle, session.isOver {
             HStack(spacing: 6) {
                 restartButton
@@ -113,7 +120,7 @@ private struct StartOverButton: View {
 }
 
 /// Rating (with the last puzzle's change), streak and puzzles solved.
-private struct PuzzleStats: View {
+struct PuzzleStats: View {
     let progress: PuzzleProgress
     let change: Int?
 
@@ -152,7 +159,7 @@ private struct PuzzleStats: View {
 }
 
 /// The coach's line: whose move it is, right, wrong, or done.
-private struct PuzzleStatus: View {
+struct PuzzleStatus: View {
     let session: PuzzleSession?
 
     var body: some View {

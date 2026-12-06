@@ -38,8 +38,11 @@ struct IdeaCard: View {
         case .best: "is the best move"
         case .excellent: "is excellent"
         case .good: "is good"
+        case .book: "is a book move"
+        case .forced: "is the only move"
         case .inaccuracy: "is an inaccuracy"
         case .mistake: "is a mistake"
+        case .miss: "is a miss"
         case .blunder: "is a blunder"
         }
     }

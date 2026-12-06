@@ -77,3 +77,14 @@ func TestCancelLeavesEngineClean(t *testing.T) {
 		t.Errorf("after cancel, best = %q, want a1a8", res.Best)
 	}
 }
+
+// Close asks Stockfish to quit and it does, well inside the kill timer:
+// quitting the app waits on every engine, so a lost "quit" costs seconds each.
+func TestCloseQuitsWithoutTheKillTimer(t *testing.T) {
+	e := startEngine(t)
+	start := time.Now()
+	e.Close()
+	if took := time.Since(start); took > closeGrace/2 {
+		t.Errorf("Close took %v; Stockfish never got quit and waited for the kill", took)
+	}
+}

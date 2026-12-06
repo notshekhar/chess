@@ -1,9 +1,10 @@
 // Package review rates every move of a game with Stockfish: which move was a
 // blunder, which was brilliant, and how accurate each side played.
 //
-// The thresholds are ported from the browser version of this project, which was
-// checked against known games (the Fried Liver's 6.Nxf7 must come out
-// brilliant, 5...Nxd5 an inaccuracy).
+// The verdicts follow Chess.com's published rules (docs/chess/brilliant-moves.md):
+// moves are graded by the winning chances they give away, a brilliant move is
+// the engine's own choice that offers real material, and a miss is a chance
+// the opponent's mistake gave you, let go.
 package review
 
 import (
@@ -23,124 +24,154 @@ const (
 	Good       Class = "good"
 	Inaccuracy Class = "inaccuracy"
 	Mistake    Class = "mistake"
+	Miss       Class = "miss"
 	Blunder    Class = "blunder"
+	// Book is opening theory: a known line, graded before anything else.
+	Book Class = "book"
+	// Forced is the only legal move.
+	Forced Class = "forced"
 )
 
-// pieceValue is the usual pawn-unit material count.
-var pieceValue = [7]float64{1, 3, 3, 5, 9, 0, 0}
-
-// Input is everything Classify needs about one move.
+// Input is everything Classify needs about one move. Evals are centipawns
+// from the mover's point of view; losses are win-% (0..100).
 type Input struct {
-	Played      chess.Move
-	Best        chess.Move
-	HasBest     bool
-	Loss        float64 // centipawns given up versus the best move
-	OnlyMoveGap float64 // how much the best move beats the second best
+	Played  chess.Move
+	Best    chess.Move
+	HasBest bool
+	// Lost is the win-% the move gives away versus the best move.
+	Lost float64
+	// OnlyMoveGap is how far (centipawns) the best move beats the second best.
+	OnlyMoveGap float64
 	HasGap      bool
+	// OpponentLost is the win-% the opponent's last move gave away: their
+	// mistake, which a miss fails to punish. 0 when there was none.
+	OpponentLost float64
+	// LosesMaterial: the move walks into mate or ends the engine's line a
+	// pawn or more down on the best one. Without it a big loss is a mistake.
+	LosesMaterial bool
 
-	EvalBeforeMover float64 // centipawns before, from the mover's point of view
+	EvalBeforeMover float64
 	EvalAfterMover  float64
 
 	Before *chess.Position // position before the move
 	After  *chess.Position // position after the move
 }
 
+// Win-% lost at which each grade starts: Chess.com's expected-points bands
+// (0.02, 0.05, 0.10, 0.20) on a 0..100 scale.
+const (
+	goodFrom       = 2
+	inaccuracyFrom = 5
+	mistakeFrom    = 10
+	blunderFrom    = 20
+)
+
 // greatCeiling is the mover's eval (centipawns) above which no move is called
-// great: past roughly a piece up, the game is already won.
+// great: past roughly a piece up, the second-best move is often far worse,
+// yet finding the best one is routine (decided 2026-12-05).
 const greatCeiling = 300
+
+// stillWinning is the eval (centipawns) a sacrifice isn't needed above: if
+// the second-best move keeps you this far ahead, you were winning without it.
+const stillWinning = 700
+
+// notWorseFloor is how far below level a sacrifice may leave you and still
+// be brilliant: two separate searches of one position differ by this much.
+const notWorseFloor = -30
+
+// missChance is how winning (win-%) the opponent's mistake must have left
+// you for letting it go to count as a miss.
+const missChance = 70
 
 // Classify returns the verdict for a move.
 func Classify(in Input) Class {
 	isBest := in.HasBest && in.Played == in.Best
-
-	// Brilliant: a sound sacrifice. Real material goes, the move is still
-	// essentially the engine's choice, the position does not collapse, and the
-	// player was not already winning easily. A sacrifice while crushing is
-	// cleanup, not brilliance.
-	if in.Loss <= 15 &&
-		in.EvalAfterMover > -80 &&
-		in.EvalBeforeMover < 400 &&
-		MaterialGivenUp(in.Before, in.After, in.Played) >= 1.5 {
+	if isBest && brilliant(in) {
 		return Brilliant
 	}
-
-	// Great: the only move that holds. Meaningless without a second line to
-	// compare against, which is why review searches at MultiPV 2. Like a
-	// brilliancy, it doesn't count when the mover was already winning easily:
-	// in a won position the second-best move is often far worse, yet finding
-	// the best one is routine.
-	if isBest && in.HasGap && in.OnlyMoveGap >= 150 && in.EvalBeforeMover < greatCeiling {
+	if isBest && great(in) {
 		return Great
 	}
-
-	switch {
-	case isBest:
+	if isBest {
 		return Best
-	case in.Loss < 20:
+	}
+	class := byLoss(in.Lost)
+	if class == Blunder && !in.LosesMaterial {
+		class = Mistake
+	}
+	if missed(in, class) {
+		return Miss
+	}
+	return class
+}
+
+// Plain is the engine-only grade the "plain ratings" setting shows: the
+// engine's own move is best, anything else is graded by the win-% it gives
+// away, with no brilliant, great, book, forced, miss or material rules.
+func Plain(isBest bool, lost float64) Class {
+	if isBest {
+		return Best
+	}
+	return byLoss(lost)
+}
+
+// byLoss grades a move that isn't the engine's choice by the win-% it gives away.
+func byLoss(lost float64) Class {
+	switch {
+	case lost < goodFrom:
 		return Excellent
-	case in.Loss < 60:
+	case lost < inaccuracyFrom:
 		return Good
-	case in.Loss < 110:
+	case lost < mistakeFrom:
 		return Inaccuracy
-	case in.Loss < 280:
+	case lost < blunderFrom:
 		return Mistake
 	default:
 		return Blunder
 	}
 }
 
-// MaterialGivenUp is the net material, in pawns, the mover hands over if the
-// opponent takes on the destination square. Positive means the mover came out
-// down material.
-//
-// It is a light static exchange evaluation: what was captured, minus what the
-// cheapest attacker wins, plus what comes back if the square is defended. Full
-// SEE would be more accurate on long exchange sequences, but this is only ever
-// asked "was that a real sacrifice", and it answers that.
-func MaterialGivenUp(before, after *chess.Position, m chess.Move) float64 {
-	to := m.To()
-	moved, movedColor, ok := after.PieceAt(to)
-	if !ok {
-		return 0
+// great: the only move. The second best gives away a mistake's worth of
+// winning chances, and the mover wasn't already winning comfortably.
+// Taking a free piece is obvious, however much worse the rest are.
+func great(in Input) bool {
+	if !in.HasGap || in.EvalBeforeMover >= greatCeiling || takesFree(in.Before, in.Played) {
+		return false
 	}
-
-	// What the move captured, valued from the position before it.
-	var capturedValue float64
-	if p, _, ok := before.PieceAt(to); ok {
-		capturedValue = pieceValue[p]
-	} else if m.IsEnPassant() {
-		capturedValue = pieceValue[chess.Pawn]
-	}
-
-	// The cheapest enemy piece that can take on the square.
-	them := movedColor.Opposite()
-	attackers := after.AttackersTo(to, after.Occupied()) & after.ColorBB(them)
-	if attackers == 0 {
-		return 0
-	}
-	cheapest := math.Inf(1)
-	for _, p := range []chess.Piece{chess.Pawn, chess.Knight, chess.Bishop, chess.Rook, chess.Queen, chess.King} {
-		if attackers&after.PieceBB(p) != 0 {
-			cheapest = pieceValue[p]
-			break
-		}
-	}
-	if math.IsInf(cheapest, 1) {
-		return 0
-	}
-
-	// If we defend the square we win the attacker back.
-	var recapture float64
-	defenders := after.AttackersTo(to, after.Occupied()) & after.ColorBB(movedColor)
-	if defenders&^bbOf(to) != 0 {
-		recapture = cheapest
-	}
-	return pieceValue[moved] - capturedValue - recapture
+	return WinPercent(in.EvalBeforeMover)-WinPercent(in.EvalBeforeMover-in.OnlyMoveGap) >= mistakeFrom
 }
 
-// bbOf is the single-square bitboard for sq, used to exclude the moved piece
-// from its own defender set.
-func bbOf(sq chess.Square) uint64 { return 1 << uint(sq) }
+// brilliant: the engine's own move offers real material, you're not worse
+// for it, and you needed it. Moves anyone has to play aren't brilliant.
+func brilliant(in Input) bool {
+	switch {
+	case in.Before.InCheck(), in.Played.IsPromotion():
+		return false
+	case in.EvalAfterMover < notWorseFloor:
+		return false
+	case secondBest(in) >= stillWinning:
+		return false
+	}
+	return offersMaterial(in.Before, in.After, in.Played)
+}
+
+// secondBest is the mover's eval had they played the second-best move; with
+// only one line searched, the move's own result stands in for it.
+func secondBest(in Input) float64 {
+	if in.HasGap {
+		return in.EvalBeforeMover - in.OnlyMoveGap
+	}
+	return in.EvalAfterMover
+}
+
+// missed: the opponent's last move handed you a winning chance and this
+// move gave it back, at least a mistake's worth.
+func missed(in Input, class Class) bool {
+	if in.OpponentLost < mistakeFrom || (class != Mistake && class != Blunder) {
+		return false
+	}
+	return WinPercent(in.EvalBeforeMover) >= missChance
+}
 
 // MoveAccuracy scores a single move on 0..100 from the win probability it gave
 // away, using Lichess' curve so the numbers match what players see elsewhere.

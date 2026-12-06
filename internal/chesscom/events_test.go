@@ -19,7 +19,7 @@ func fakeEvents(t *testing.T, result string) *Client {
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		w.Write([]byte(`{"game":{"slug":"Sindarov_Javokhir-Gukesh_D","result":"` + result + `","startAt":"2026-12-04T14:00:06.204Z",
+		w.Write([]byte(`{"game":{"slug":"Sindarov_Javokhir-Gukesh_D","result":"` + result + `","startAt":"2026-12-04T14:00:06.204Z","lastMoveAt":"2026-12-04T15:31:02.500Z",
 			"site":"Geneva, CH","whiteElo":2782,"blackElo":2710,"white":{"name":"Sindarov, Javokhir","title":"GM"},"black":{"name":"Gukesh D","title":"GM"}},
 			"room":{"name":"FIDE World Championship 2026","timeControl":"40/7200+0:1800+30"},
 			"moves":[{"ply":0,"cbn":"e2e4_e4","clock":7197000},{"ply":1,"cbn":"e7e5_e5","clock":7180000},{"ply":2,"cbn":"g1f3_Nf3","clock":3725000}]}`))
@@ -54,6 +54,19 @@ func TestEventGameStillBeingPlayedIsLive(t *testing.T) {
 	got, err := fakeEvents(t, "").EventGame(context.Background(), worldChampionshipLink)
 	if err != nil || !got.Live || !strings.HasSuffix(strings.TrimSpace(got.PGN), "*") {
 		t.Fatalf("fetched = %+v, %v", got, err)
+	}
+}
+
+// A live clock runs from when the last move was really played: chess.com
+// says so in lastMoveAt, and without it the clock would start from whenever
+// the app opened the game (minutes or an hour off in a classical game).
+func TestEventGameSaysWhenTheLastMoveWasPlayed(t *testing.T) {
+	got, err := fakeEvents(t, "").EventGame(context.Background(), worldChampionshipLink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := int64(1796398262500); got.LastMoveAt != want {
+		t.Errorf("LastMoveAt = %d, want %d (2026-12-04 15:31:02.5 UTC)", got.LastMoveAt, want)
 	}
 }
 

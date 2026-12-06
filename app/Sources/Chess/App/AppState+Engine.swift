@@ -88,10 +88,20 @@ extension AppState {
         return live.analysis?.lines.first?.score ?? .even
     }
 
-    /// The engine's best move here, for the board's white arrow.
-    var engineBest: (from: Int, to: Int)? {
-        guard let uci = liveLines.first?.pv.first else { return nil }
-        return (Square.index(String(uci.prefix(2))), Square.index(String(uci.dropFirst(2).prefix(2))))
+    /// The first move of each engine line here, best first, for the board's
+    /// arrows: only the best unless every line's arrow is switched on.
+    var engineArrows: [EngineArrow] {
+        let lines = lineArrows ? liveLines : Array(liveLines.prefix(1))
+        return lines.compactMap { line in
+            guard let uci = line.pv.first else { return nil }
+            return EngineArrow(rank: line.rank, from: Square.index(String(uci.prefix(2))),
+                               to: Square.index(String(uci.dropFirst(2).prefix(2))))
+        }
+    }
+
+    /// Both boards draw the same arrows.
+    func setLineArrows(_ on: Bool) {
+        for board in AppState.boards { board.lineArrows = on }
     }
 
     func restartAnalysis() {
@@ -124,9 +134,24 @@ extension AppState {
         if engineRunning { restartAnalysis() } else { client.fire("stop") }
     }
 
+    /// The window and the menu bar app show the same number of lines.
+    static let lineCountKey = "engineLines"
+
     func setLineCount(_ n: Int) {
+        UserDefaults.standard.set(n, forKey: Self.lineCountKey)
+        for board in AppState.boards { board.showLines(n) }
+    }
+
+    func showLines(_ n: Int) {
+        guard live.lineCount != n else { return }
         live.lineCount = n
         analyse()
+    }
+
+    /// The saved line count, or 3.
+    static var savedLineCount: Int {
+        let n = UserDefaults.standard.integer(forKey: lineCountKey)
+        return (1...5).contains(n) ? n : 3
     }
 
     /// Searches the board's position, unless a finished search already answers it.
@@ -151,4 +176,11 @@ extension AppState {
         guard analysis.fen == fen, !LiveState.holds(live.analysis, against: analysis) else { return }
         live.analysis = analysis
     }
+}
+
+/// One engine line's first move on the board; rank 1 is the best.
+struct EngineArrow: Hashable {
+    let rank: Int
+    let from: Int
+    let to: Int
 }

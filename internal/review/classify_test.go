@@ -75,33 +75,105 @@ func TestClassifyFriedLiverIsBrilliant(t *testing.T) {
 	before, after, m := playLine(t,
 		"e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5", "d5", "exd5", "Nxd5", "Nxf7")
 	got := Classify(Input{
-		Played:          m,
-		Best:            m,
-		HasBest:         true,
-		Loss:            0,
-		EvalBeforeMover: 120,
-		EvalAfterMover:  150,
-		Before:          &before,
-		After:           &after,
+		Played: m, Best: m, HasBest: true,
+		EvalBeforeMover: 120, EvalAfterMover: 150,
+		Before: &before, After: &after,
 	})
 	if got != Brilliant {
 		t.Errorf("Nxf7 classified %q, want brilliant", got)
 	}
 }
 
-// A sacrifice made from a completely winning position is cleanup, not
-// brilliance, and the eval guard must catch it.
+// Chess.com's brilliants are the engine's own move, never a near-best one.
+func TestBrilliantMustBeTheEnginesMove(t *testing.T) {
+	before, after, m := playLine(t,
+		"e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5", "d5", "exd5", "Nxd5", "Nxf7")
+	other, _ := before.ParseSAN("d4")
+	got := Classify(Input{
+		Played: m, Best: other, HasBest: true, Lost: 1,
+		EvalBeforeMover: 120, EvalAfterMover: 110,
+		Before: &before, After: &after,
+	})
+	if got == Brilliant {
+		t.Error("a sacrifice that wasn't the engine's move was called brilliant")
+	}
+}
+
+// A sacrifice you didn't need, because the next-best move kept you winning
+// easily, is cleanup, not brilliance.
 func TestClassifyNotBrilliantWhenAlreadyWinning(t *testing.T) {
 	before, after, m := playLine(t,
 		"e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5", "d5", "exd5", "Nxd5", "Nxf7")
 	got := Classify(Input{
-		Played: m, Best: m, HasBest: true, Loss: 0,
-		EvalBeforeMover: 900, // already winning easily
+		Played: m, Best: m, HasBest: true, HasGap: true, OnlyMoveGap: 100,
+		EvalBeforeMover: 900, // the second-best move still keeps +8
 		EvalAfterMover:  950,
 		Before:          &before, After: &after,
 	})
 	if got == Brilliant {
 		t.Error("a sacrifice while already winning was called brilliant")
+	}
+}
+
+// A sacrifice that leaves you worse is just a bad trade.
+func TestBrilliantNotWhenWorseAfter(t *testing.T) {
+	before, after, m := playLine(t,
+		"e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5", "d5", "exd5", "Nxd5", "Nxf7")
+	got := Classify(Input{
+		Played: m, Best: m, HasBest: true,
+		EvalBeforeMover: -40, EvalAfterMover: -120,
+		Before: &before, After: &after,
+	})
+	if got == Brilliant {
+		t.Error("a sacrifice that leaves the mover worse was called brilliant")
+	}
+}
+
+// A quiet move can be the sacrifice: Ne5 here steps out of the bishop's way
+// and leaves the rook on d1 to it. Looking only at the square the piece
+// moved to misses it (the move the old rule called "best").
+func TestBrilliantQuietOfferElsewhere(t *testing.T) {
+	before, err := chess.ParseFEN("6k1/5ppp/8/7b/8/5N2/5PPP/3R2K1 w - - 0 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := before.ParseSAN("Ne5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := before.MakeMove(m)
+	if !offersMaterial(&before, &after, m) {
+		t.Fatal("leaving the rook to the knight wasn't seen as an offer")
+	}
+}
+
+// A piece already hanging and simply left there is not a new offer.
+func TestOfferMustBeNew(t *testing.T) {
+	before, err := chess.ParseFEN("6k1/5ppp/8/8/8/4n3/5PPP/3R2K1 w - - 0 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := before.ParseSAN("h3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := before.MakeMove(m)
+	if offersMaterial(&before, &after, m) {
+		t.Error("a rook that was already hanging read as a new sacrifice")
+	}
+}
+
+// Getting out of check and promoting are moves you'd play anyway.
+func TestBrilliantNotForcedMoves(t *testing.T) {
+	before, err := chess.ParseFEN("4k3/1P6/8/8/8/8/8/4K2r w - - 0 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := before.ParseSAN("Kd2")
+	after := before.MakeMove(m)
+	in := Input{Played: m, Best: m, HasBest: true, EvalBeforeMover: 0, EvalAfterMover: 0, Before: &before, After: &after}
+	if Classify(in) == Brilliant {
+		t.Error("escaping check was called brilliant")
 	}
 }
 
@@ -111,29 +183,42 @@ func TestClassifyThresholds(t *testing.T) {
 	base := Input{
 		Played: m, Best: chess.NoMove, HasBest: false,
 		EvalBeforeMover: 20, EvalAfterMover: 20,
-		Before: &before, After: &after,
+		LosesMaterial: true, // blunder needs it (blunder_test.go)
+		Before:        &before, After: &after,
 	}
+	// Chess.com's expected-points bands, as win-%.
 	cases := []struct {
-		loss float64
+		lost float64
 		want Class
 	}{
-		{5, Excellent}, {19, Excellent}, {20, Good}, {59, Good},
-		{60, Inaccuracy}, {109, Inaccuracy}, {110, Mistake},
-		{279, Mistake}, {280, Blunder}, {5000, Blunder},
+		{0.5, Excellent}, {1.9, Excellent}, {2, Good}, {4.9, Good},
+		{5, Inaccuracy}, {9.9, Inaccuracy}, {10, Mistake},
+		{19.9, Mistake}, {20, Blunder}, {80, Blunder},
 	}
 	for _, tc := range cases {
 		in := base
-		in.Loss = tc.loss
+		in.Lost = tc.lost
 		if got := Classify(in); got != tc.want {
-			t.Errorf("loss %.0f classified %q, want %q", tc.loss, got, tc.want)
+			t.Errorf("lost %.1f%% classified %q, want %q", tc.lost, got, tc.want)
 		}
+	}
+}
+
+// A pawn's slip at +6 barely moves the winning chances, so it isn't the
+// mistake it would be at 0.00: grading by win-% sees the difference.
+func TestLossDependsOnHowWinningYouAre(t *testing.T) {
+	if got := byLoss(winLost(600, 500)); got != Good {
+		t.Errorf("a pawn dropped at +6 graded %q, want good", got)
+	}
+	if got := byLoss(winLost(0, -100)); got != Inaccuracy {
+		t.Errorf("a pawn dropped at 0.00 graded %q, want inaccuracy", got)
 	}
 }
 
 func TestClassifyGreatNeedsAGap(t *testing.T) {
 	before, after, m := playLine(t, "e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4")
 	in := Input{
-		Played: m, Best: m, HasBest: true, Loss: 0,
+		Played: m, Best: m, HasBest: true,
 		EvalBeforeMover: 20, EvalAfterMover: 20,
 		Before: &before, After: &after,
 	}
@@ -144,6 +229,24 @@ func TestClassifyGreatNeedsAGap(t *testing.T) {
 	if got := Classify(in); got != Great {
 		t.Errorf("only move classified %q, want great", got)
 	}
+	in.OnlyMoveGap = 15
+	if got := Classify(in); got != Best {
+		t.Errorf("a small gap classified %q, want best", got)
+	}
+}
+
+// Taking a hanging pawn back (4...Nxe4 in the Petrov) is easy to find, so
+// it's never great, however much worse the alternatives are.
+func TestGreatNotForTakingFreeMaterial(t *testing.T) {
+	before, after, m := playLine(t, "e4", "e5", "Nf3", "Nf6", "Nxe5", "d6", "Nf3", "Nxe4")
+	in := Input{
+		Played: m, Best: m, HasBest: true, HasGap: true, OnlyMoveGap: 120,
+		EvalBeforeMover: -30, EvalAfterMover: -27,
+		Before: &before, After: &after,
+	}
+	if got := Classify(in); got != Best {
+		t.Errorf("taking a free pawn classified %q, want best", got)
+	}
 }
 
 // In a won position the runner-up is often far worse, so a big gap alone
@@ -151,12 +254,31 @@ func TestClassifyGreatNeedsAGap(t *testing.T) {
 func TestClassifyNotGreatWhenAlreadyWinning(t *testing.T) {
 	before, after, m := playLine(t, "e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4")
 	in := Input{
-		Played: m, Best: m, HasBest: true, Loss: 0, HasGap: true, OnlyMoveGap: 400,
+		Played: m, Best: m, HasBest: true, HasGap: true, OnlyMoveGap: 400,
 		EvalBeforeMover: 650, EvalAfterMover: 640,
 		Before: &before, After: &after,
 	}
 	if got := Classify(in); got != Best {
 		t.Errorf("best move while already winning classified %q, want best", got)
+	}
+}
+
+// The opponent blundered into a winning position for you, and you gave it
+// back: Chess.com calls that a miss, not just a mistake.
+func TestMissAfterTheOpponentsMistake(t *testing.T) {
+	before, after, m := playLine(t, "e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4")
+	in := Input{
+		Played: m, Best: chess.NoMove, HasBest: false,
+		Lost: 25, OpponentLost: 30, LosesMaterial: true,
+		EvalBeforeMover: 400, EvalAfterMover: 0,
+		Before: &before, After: &after,
+	}
+	if got := Classify(in); got != Miss {
+		t.Errorf("letting a won position go classified %q, want miss", got)
+	}
+	in.OpponentLost = 0
+	if got := Classify(in); got != Blunder {
+		t.Errorf("without the opponent's mistake classified %q, want blunder", got)
 	}
 }
 

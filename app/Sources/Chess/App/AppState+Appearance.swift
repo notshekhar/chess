@@ -20,6 +20,19 @@ extension AppState {
         soundSet = soundSets.first { $0.id == defaults.string(forKey: Self.soundsKey) } ?? .builtIn
     }
 
+    /// The settings are saved as they change, by whichever board changed
+    /// them; the menu bar app reads them again each time it shows.
+    func reloadSettings() {
+        loadAppearance()
+        let defaults = UserDefaults.standard
+        soundEnabled = defaults.object(forKey: "soundEnabled") as? Bool ?? true
+        lineArrows = defaults.bool(forKey: "lineArrows")
+        plainRatings = defaults.bool(forKey: "plainRatings")
+        showLines(Self.savedLineCount)
+        let bar = defaults.bool(forKey: "evalBarOnly")
+        if bar != evalBarOnly { setEvalBarOnly(bar) }
+    }
+
     private func reloadSets() {
         customBoards = appearance.boards()
         pieceSets = [.builtIn] + appearance.pieceSets()

@@ -28,7 +28,7 @@ func (s reviewSink) Position(p review.PositionResult) {
 }
 
 func (s reviewSink) Move(m review.MoveResult) {
-	s.out.emit("reviewMove", map[string]any{"review": s.id, "index": m.Index, "class": m.Class, "best": m.Best, "accuracy": m.Accuracy, "idea": m.Idea})
+	s.out.emit("reviewMove", map[string]any{"review": s.id, "index": m.Index, "class": m.Class, "raw": m.Raw, "best": m.Best, "accuracy": m.Accuracy, "idea": m.Idea})
 }
 
 func runReview(ctx context.Context, pool []review.Analyzer, memo *review.Memo, id int, p reviewParams, out *writer) {
@@ -38,6 +38,6 @@ func runReview(ctx context.Context, pool []review.Analyzer, memo *review.Memo, i
 	case err != nil:
 		out.emit("reviewError", map[string]any{"review": id, "error": err.Error()})
 	default:
-		out.emit("reviewDone", map[string]any{"review": id, "accuracy": sum.Accuracy, "counts": sum.Counts, "rating": sum.Rating})
+		out.emit("reviewDone", map[string]any{"review": id, "accuracy": sum.Accuracy, "counts": sum.Counts, "plainCounts": sum.PlainCounts, "rating": sum.Rating})
 	}
 }

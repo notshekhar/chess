@@ -47,13 +47,15 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   followed: new moves arrive every 3 s, the side to move's clock runs
   (from the real time of the last move where Lichess gives it), a red
   **LIVE** pill shows in the top bar (click it to stop; ↻ beside it syncs
-  now), and you can analyse anywhere meanwhile. The players' moves are
+  now), and you can analyse anywhere meanwhile; when a new move is played
+  the board jumps to it, wherever you were. The players' moves are
   always the mainline: a move you try, even at the latest position, is a
   variation, saved with the game. The review keeps up move by move without
   starting over. Switch to another game and a live one keeps syncing in the
   background: the games list marks it with a red dot and counts the moves
   you haven't seen (**+3**); it follows again when you open it, until it
-  ends. A chess.com player's own live game can't be followed: chess.com
+  ends. A live game open in the window or the menu bar app syncs only
+  there, never twice. A chess.com player's own live game can't be followed: chess.com
   only publishes it once it's over.
 - **Imported games** keep the game as played: moves tried after its last
   move are variations too. A game that ends without a mate gets its stamp
@@ -123,13 +125,35 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   menu, as loop's desktop scopes threads to a project: **All games**,
   **Saved games** or **Bot games**, each with its count, newest first, with
   a filter; click one to reopen it, right-click to delete.
-- **Menu bar**: the knight opens a quick board on the same game, with both
-  clocks and the engine's view; New game, open the window and Quit at the
-  top; one box for a PGN, FEN or chess.com/Lichess link (Return loads it,
-  the clipboard button loads what's copied); Save; and Play a bot or
-  Puzzles, which open the window there. Closing
-  the window takes Chess out of the Dock but keeps it in the menu bar; Quit
-  there (or ⌘Q) quits.
+- **Menu bar**: the knight opens a small Chess app of its own. It has its
+  own board, game, engine, page and puzzles, so nothing you do there moves
+  the window, and the window doesn't move it. They share your games (saves,
+  bot games, live games and their unseen moves) and your settings. Tabs
+  along the bottom:
+  - **Games**: one box for a PGN, FEN or chess.com/Lichess link (Return
+    loads it, the clipboard button loads what's copied), New game, then
+    every game under All / Saved / Bots, live ones marked with a pulsing
+    dot and their unseen moves. Opening one puts it on this app's board.
+  - **Board**: its game with both clocks, the engine's view, the moves to
+    step through, Save, and a button that opens the game in the window.
+  - **Moves**: the game's moves with their variations beside a small board
+    and both clocks; click any move to jump to it.
+  - **Puzzles**: opening the tab starts puzzles here: your rating, streak
+    and solves, the puzzle, and hint, solution, restart and next.
+
+  **Pop out** (the button at the top) puts the app in its own small window
+  that stays on top of every other window, on every Space. While it's out,
+  clicking the knight brings it to the front instead of dropping down;
+  close it (its ✕) and the knight drops the app down again.
+
+  While a game is live the top bar shows the LIVE pill and a sync button,
+  the Board tab has a red dot, Games has one when there are moves you
+  haven't seen, and the menu bar shows "LIVE" or "+3" next to the knight.
+  Moves count as unseen whenever the board showing that game is out of
+  sight — the menu bar app closed, or the window hidden — and clear when
+  it shows again.
+  Closing the window takes Chess out of the Dock but keeps it in the menu
+  bar; Quit there (or ⌘Q) quits.
 - **← →** step, **↑ ↓** start/end (also from an empty filter box; click the board to leave a box), **F** flip, **Space** engine on/off,
   **X** go deeper, **M** mute, **Esc** clear arrows and selection.
 - Click or drag pieces to move. A move that differs from the game becomes a
@@ -142,6 +166,9 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
 - **Board**: last move tinted, legal-move dots, check glow, the engine's best
   move as a white arrow with a lightning badge, and the review's verdict as a
   badge on the square moved to (checkmate gets a badge on each king).
+  **Arrows for every line** (⇧⌘A, in the engine card's slider menu, or in
+  Appearance) adds the 2nd to 5th best moves too, fainter with each rank
+  and numbered; how many follows the number of engine lines.
 - **Player bars**: name, rating, the pieces each side has captured with the
   material lead, and a clock on the right, lit for the side to move: a
   loaded game's clock at the shown move (from `[%clk]` and `TimeControl`),
@@ -199,13 +226,42 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
 - **Stockfish card**: eval, depth (stops at 18, **Go deeper** takes it to 20, keeping the depth-18 lines up while Stockfish, which can only restart a search, climbs back past them), 1–5
   lines, on/off.
 - **Game card** (loaded games): who won and how, the eval graph with notable
-  moves marked, and each side's accuracy and tally (!! ! 👍 👎 ? ??).
+  moves marked, and each side's accuracy and tally (!! ! 👍 📖 👎 ? ✕ ??).
 - **Moves**: numbered pairs, variations under the move they replace.
 
 The review runs in the background as soon as a game loads (depth 16,
 MultiPV 2, on its own Stockfish process so the live engine never waits).
-Verdicts use chess-tutor's rules (ported from its `coach` package), with
-Lichess' win-percent curve for accuracy.
+Verdicts follow Chess.com's published rules, rebuilt from their help pages
+and the open reviewers (WintrChess, En Croissant, open-brilly-finder):
+
+- **Forced**: the only legal move.
+- **Book**: the position is in Lichess's opening set (`internal/opening`,
+  CC0); the comment names the opening.
+- **Brilliant**: the engine's own move that newly offers a knight, bishop,
+  rook or queen the opponent can take for 2+ points, anywhere on the board
+  (a quiet move that leaves a rook hanging counts); not losing after it,
+  the second-best move wouldn't have kept you +7, not escaping check,
+  promoting or moving a hanging piece to safety.
+- **Great**: the engine's move when the second-best gives away 10+ win-%,
+  not when you're already +3, and never for taking a free piece.
+- **Best / Excellent / Good / Inaccuracy / Mistake / Blunder**: the
+  engine's move, then win-% lost under 2 / 5 / 10 / 20 / above (Chess.com's
+  expected-points bands, on Lichess' win-percent curve). A blunder must
+  also lose material or the game (as since Chess.com's Review V2): walk
+  into mate, or end the engine's next six plies a pawn or more down on the
+  best line; otherwise it's a mistake.
+- **Miss**: your opponent's last move gave away 10+ win-%, you were 70%+
+  to win, and your move gave away a mistake's worth.
+
+Settings → "Chess.com-style move ratings" off shows the engine's grade
+alone: best, then Excellent … Blunder by win-% lost, with no brilliant,
+great, book, forced or miss (each move carries both grades, so it switches
+instantly). Chess.com's rating-based leniency isn't copied: its formula is
+private.
+
+Saved reviews carry the rules' version; one from older rules is redone
+when its game opens. Research and sources: `docs/chess/brilliant-moves.md`
+in the notes folder.
 
 ## Release
 
@@ -224,6 +280,7 @@ internal/engine      one Stockfish process over UCI (from chess-tutor)
 internal/pgn         reads one pasted/opened PGN: tags, mainline, clocks
 internal/game        load / inspect / play: the app's only chess rules
 internal/review      move verdicts and the full-game review
+internal/opening     opening names and book positions (Lichess's CC0 set)
 internal/bot         bot levels, move choice and think times
 internal/puzzle      the shipped puzzles (puzzles.tsv, embedded) and picking the next one
 internal/chesscom    a player's games from chess.com's public API
@@ -243,7 +300,10 @@ go vet ./... && go test ./...           # needs stockfish on PATH for the engine
 CHESS_SHOT=/tmp/shot.png CHESS_SHOT_PGN=game.pgn CHESS_SHOT_PLY=20 \
   build/app.noindex/Chess.app/Contents/MacOS/Chess   # screenshot and quit
 # CHESS_SHOT_PUZZLES=1 [CHESS_SHOT_PUZZLE_SOLVE=n] [CHESS_SHOT_PUZZLE_RETRY=n] opens puzzles (plays n solution moves; opens played tile n again);
-# CHESS_SHOT_QUICK=/tmp/quick.png also draws the menu bar's board.
+# CHESS_SHOT_LINE_ARROWS=1 turns on every line's arrow for the shot.
+# CHESS_SHOT_OPEN=<title words> opens that saved game; the log line ends with both clocks.
+# CHESS_SHOT_QUICK=/tmp/quick.png also draws the menu bar app, on CHESS_SHOT_MENU_TAB=games|board|puzzles;
+# CHESS_SHOT_MENU_GAME=1 opens the newest save on its board.
 # CHESS_SHOT_APPEARANCE=list|edit|custom opens Appearance (point CHESS_HOME at a temp folder).
 ```
 

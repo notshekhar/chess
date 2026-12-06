@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Arrows over the pieces, as taketaketake.com draws them: the engine's best
-/// move in translucent white with a lightning badge, the idea of the move
+/// move in translucent white with a lightning badge (and, when switched on,
+/// the other lines' moves fainter, each badged with its rank), the idea of the move
 /// just played (what it now attacks) in the site's threat purple, and arrows
 /// right-dragged while thinking. Knight arrows bend into an L.
 struct ArrowsLayer: View {
@@ -14,9 +15,13 @@ struct ArrowsLayer: View {
             if let threat = state.position?.threat, state.lastMove != nil {
                 arrow(Square.index(threat.from), Square.index(threat.to), BoardInk.threatArrow)
             }
-            if let best = state.engineBest {
-                arrow(best.from, best.to, BoardInk.engineArrow)
-                bolt(best.from, best.to)
+            // Every arrow, then every badge, each ranked so the best move's
+            // arrow and lightning always lie on top of the other lines'.
+            ForEach(state.engineArrows, id: \.self) { line in
+                arrow(line.from, line.to, BoardInk.engineArrow(rank: line.rank)).zIndex(Self.layer(line))
+            }
+            ForEach(state.engineArrows, id: \.self) { line in
+                badge(line).zIndex(Self.layer(line) + 10)
             }
             ForEach(state.userArrows, id: \.self) { a in arrow(a.from, a.to, BoardInk.userArrow) }
             if let preview, preview.from != preview.to { arrow(preview.from, preview.to, BoardInk.userArrow.opacity(0.6)) }
@@ -24,6 +29,9 @@ struct ArrowsLayer: View {
         .frame(width: geometry.size, height: geometry.size, alignment: .topLeading)
         .allowsHitTesting(false)
     }
+
+    /// Higher for better lines: rank 1 above 2 above 3.
+    private static func layer(_ line: EngineArrow) -> Double { Double(10 - line.rank) }
 
     private func arrow(_ from: Int, _ to: Int, _ color: Color) -> some View {
         ArrowShape(points: route(from, to), square: geometry.square).fill(color)
@@ -38,13 +46,22 @@ struct ArrowsLayer: View {
         return [a, corner, b]
     }
 
-    /// The lightning badge: on a knight arrow's corner, else halfway along.
-    private func bolt(_ from: Int, _ to: Int) -> some View {
-        let points = route(from, to)
+    /// On a knight arrow's corner, else halfway along: the best move's
+    /// lightning in white, the others' rank in dark.
+    private func badge(_ line: EngineArrow) -> some View {
+        let points = route(line.from, line.to)
         let spot = points.count == 3 ? points[1] : CGPoint(x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2)
-        let size = geometry.square * 0.36
-        return Circle().fill(.white)
-            .overlay(Image(systemName: "bolt.fill").font(.system(size: size * 0.52, weight: .bold)).foregroundStyle(Color(hex: 0x222222)))
+        let size = geometry.square * (line.rank == 1 ? 0.36 : 0.3)
+        let best = line.rank == 1
+        return Circle().fill(best ? Color.white : Color(hex: 0x222222))
+            .overlay {
+                if best {
+                    Image(systemName: "bolt.fill").font(.system(size: size * 0.52, weight: .bold)).foregroundStyle(Color(hex: 0x222222))
+                } else {
+                    Text(String(line.rank)).font(.system(size: size * 0.6, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                }
+            }
+            .overlay { if !best { Circle().stroke(.white.opacity(0.7), lineWidth: max(1, size * 0.06)) } }
             .frame(width: size, height: size)
             .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
             .position(spot)

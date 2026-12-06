@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// How each verdict looks, after the site's six icons: !! teal, ! violet, a
-/// thumbs-up for solid moves, a thumbs-down for inaccuracies, ? and ?? in reds.
+/// thumbs-up for solid moves, a thumbs-down for inaccuracies, ? and ?? in
+/// reds, and Chess.com's ✕ for a missed chance and brown book for theory.
 struct MoveClassStyle {
     let color: Color
     let ink: Color
@@ -14,7 +15,9 @@ struct MoveClassStyle {
     }
 
     /// The site's tally groups best/excellent/good under one thumbs-up.
-    static let tallyOrder: [MoveClass] = [.brilliant, .great, .good, .inaccuracy, .mistake, .blunder]
+    static let tallyOrder: [MoveClass] = [.brilliant, .great, .good, .book, .inaccuracy, .mistake, .miss, .blunder]
+    /// The grades plain ratings can give.
+    static let plainTallyOrder: [MoveClass] = [.good, .inaccuracy, .mistake, .blunder]
 
     static func of(_ c: MoveClass) -> MoveClassStyle {
         switch c {
@@ -23,8 +26,11 @@ struct MoveClassStyle {
         case .best: MoveClassStyle(color: Color(hex: 0xB3B5FF), ink: Color(hex: 0x37009E), glyph: .symbol("star.fill"), label: "Best")
         case .excellent: MoveClassStyle(color: Color(hex: 0xB3B5FF), ink: Color(hex: 0x37009E), glyph: .symbol("hand.thumbsup.fill"), label: "Excellent")
         case .good: MoveClassStyle(color: Color(hex: 0xB3B5FF), ink: Color(hex: 0x37009E), glyph: .symbol("hand.thumbsup.fill"), label: "Good")
+        case .book: MoveClassStyle(color: Color(hex: 0xA88865), ink: .white, glyph: .symbol("book.fill"), label: "Book")
+        case .forced: MoveClassStyle(color: Color(hex: 0x97AF8B), ink: .white, glyph: .symbol("arrow.right"), label: "Forced")
         case .inaccuracy: MoveClassStyle(color: Color(hex: 0xFF937F), ink: Color(hex: 0x5C1A0C), glyph: .symbol("hand.thumbsdown.fill"), label: "Inaccuracy")
         case .mistake: MoveClassStyle(color: Color(hex: 0xFF765B), ink: .white, glyph: .text("?"), label: "Mistake")
+        case .miss: MoveClassStyle(color: Color(hex: 0xEE6B55), ink: .white, glyph: .symbol("xmark"), label: "Miss")
         case .blunder: MoveClassStyle(color: Color(hex: 0xD94424), ink: .white, glyph: .text("??"), label: "Blunder")
         }
     }
@@ -32,14 +38,14 @@ struct MoveClassStyle {
     /// The tally bucket a verdict counts in.
     static func bucket(_ c: MoveClass) -> MoveClass {
         switch c {
-        case .best, .excellent, .good: .good
+        case .best, .excellent, .good, .forced: .good
         default: c
         }
     }
 
     /// Classes that get a marker on the eval graph and a badge on the board's last move.
     static func isNotable(_ c: MoveClass) -> Bool {
-        [.brilliant, .great, .inaccuracy, .mistake, .blunder].contains(c)
+        [.brilliant, .great, .inaccuracy, .mistake, .miss, .blunder].contains(c)
     }
 
     /// The site's move-square tints that replace the theme's: teal for

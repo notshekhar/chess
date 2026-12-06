@@ -10,6 +10,15 @@ enum MainWindow {
     static let barHeight: CGFloat = 52
     static let title = "Chess"
     private static var window: NSWindow?
+    private static var focusing: Any?
+
+    /// Being looked at: Chess is the app in use and its window is up. Any
+    /// sliver showing behind another app doesn't count, or a game watched
+    /// in a browser over it would never gather unseen moves.
+    static var isShowing: Bool {
+        guard let window, window.isVisible, !window.isMiniaturized else { return false }
+        return NSApp.isActive && window.occlusionState.contains(.visible)
+    }
     private static var doubleClicks: Any?
     private static let minSize = NSSize(width: 1120, height: 720)
 
@@ -53,6 +62,9 @@ enum MainWindow {
         window.setFrameAutosaveName("ChessMain")
         zoomOnDoubleClick(window)
         leaveDockOnClose(window)
+        focusing = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { _ in
+            MainActor.assumeIsolated { state.cameOnScreen() }
+        }
         return window
     }
 

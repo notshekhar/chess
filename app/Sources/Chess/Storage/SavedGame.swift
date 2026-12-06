@@ -16,6 +16,15 @@ struct SavedGame: Codable {
         let evals: [Int: Score]
         let verdicts: [Int: ReviewMove]
         let summary: ReviewDone?
+        /// Which rating rules made the verdicts (nil: before they were
+        /// numbered). A review under older rules is redone on opening.
+        var rules: Int? = nil
+
+        /// 2: Chess.com's rules: win-% bands, Book, Miss, and Brilliant as
+        /// the engine's own move offering material anywhere (2026-12-06).
+        static let currentRules = 3
+
+        var isCurrent: Bool { rules == Self.currentRules }
     }
 
     let startFen: String
@@ -48,7 +57,7 @@ extension SavedGame {
         tree.adoptGame(game.plies)
         guard tree.timedMainline != before || !stillLive else { return nil }
         let added = max(0, tree.mainline.count - before.count)
-        let kept = review.map { Review(nodes: $0.nodes, evals: $0.evals, verdicts: $0.verdicts, summary: added > 0 ? nil : $0.summary) }
+        let kept = review.map { Review(nodes: $0.nodes, evals: $0.evals, verdicts: $0.verdicts, summary: added > 0 ? nil : $0.summary, rules: $0.rules) }
         let updated = SavedGame(startFen: startFen, entries: tree.entries, current: current, tags: game.tags,
                                 result: stillLive ? "*" : game.result, flipped: flipped, review: kept, analyses: analyses,
                                 thinkTimes: thinkTimes, liveLink: stillLive ? liveLink : nil, gameEnd: tree.gameEnd)

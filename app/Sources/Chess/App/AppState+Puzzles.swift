@@ -254,3 +254,11 @@ extension AppState {
         if engineBeforePuzzle, !live.enabled { setEngine(true) } else { restartAnalysis() }
     }
 }
+
+extension AppState {
+    /// A tab that analyses the board was opened while a puzzle was on it:
+    /// the puzzle's position stays, and the engine comes back.
+    func leavePuzzlesForAnalysis() {
+        if page == .puzzles { open(.analyse) }
+    }
+}

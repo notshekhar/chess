@@ -114,7 +114,7 @@ struct Analysis: Codable, Equatable {
 
 /// A move's verdict from the review, in descending order of quality.
 enum MoveClass: String, Codable, CaseIterable {
-    case brilliant, great, best, excellent, good, inaccuracy, mistake, blunder
+    case brilliant, great, best, excellent, good, book, forced, inaccuracy, mistake, miss, blunder
 }
 
 struct ReviewPosition: Codable {
@@ -127,10 +127,21 @@ struct ReviewPosition: Codable {
 struct ReviewMove: Codable {
     let review: Int
     let index: Int
-    let `class`: MoveClass
+    private(set) var `class`: MoveClass
+    /// The engine-only grade (no brilliant, great, book, forced or miss);
+    /// missing from reviews made before plain ratings existed.
+    let raw: MoveClass?
     let best: String?
     let accuracy: Double
     let idea: Idea
+
+    /// This verdict as the player wants it: with plain ratings on, the engine's grade alone.
+    func shown(plain: Bool) -> ReviewMove {
+        guard plain, let raw else { return self }
+        var copy = self
+        copy.class = raw
+        return copy
+    }
 }
 
 /// One sentence on what a move does, or for a mistake what goes wrong and
@@ -149,6 +160,8 @@ struct ReviewDone: Codable {
     let review: Int
     let accuracy: Sides
     let counts: [String: [String: Int]]
+    /// The same tally of the engine-only grades; missing from older reviews.
+    let plainCounts: [String: [String: Int]]?
     /// Missing from reviews saved before game ratings existed.
     let rating: Ratings?
 }

@@ -75,7 +75,8 @@ extension AppState {
         guard rebuilt.mainline.compactMap({ rebuilt[$0].ply?.uci }) == parked.moves else { return }
         let savedIDs = Dictionary(uniqueKeysWithValues: ids.map { ($1, $0) })
         let review = SavedGame.Review(nodes: rebuilt.mainline.compactMap { savedIDs[$0] }, evals: parked.state.evals,
-                                      verdicts: parked.state.verdicts, summary: parked.state.summary)
+                                      verdicts: parked.state.verdicts, summary: parked.state.summary,
+                                      rules: SavedGame.Review.currentRules)
         try store.save(saved.with(review: review), title: parked.title, moves: parked.moves.count, id: parked.gameID, kind: parked.kind)
     }
 

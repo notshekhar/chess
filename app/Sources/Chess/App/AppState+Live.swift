@@ -77,19 +77,27 @@ extension AppState {
 
     /// Brings in the game as the site has it. Its moves are walked down the
     /// tree as the game's own (first) moves, so what you tried on the board
-    /// becomes variations and a site's correction or late clock wins. You're
-    /// carried along if you were on its last move; anywhere else you stay put.
-    private func merge(_ game: LoadedGame, lastMove: Date?) {
+    /// becomes variations and a site's correction or late clock wins. A new
+    /// move takes the board to it wherever you were: following a game means
+    /// seeing each move as it's played, and your lines stay in the tree.
+    func merge(_ game: LoadedGame, lastMove: Date?) {
         var next = tree
         let tip = next.adoptGame(game.plies)
         let oldEnd = tree.gameEnd ?? tree.mainline.last ?? GameTree.root
         let oldLine = tree.mainline
         settleClock(lastMove: lastMove, newMove: tip != oldEnd)
         guard tip != oldEnd || next.timedMainline != tree.timedMainline else { return }
-        let wasAtEnd = current == oldEnd
         tree = next
-        if wasAtEnd, tip != oldEnd { go(to: tip) }
+        if tip != oldEnd { go(to: tip) }
+        noteUnseen(Self.plies(from: oldEnd, to: tip, in: tree.mainline, was: oldLine))
         if tree.mainline != oldLine { startReview(keepingResults: true) }
+    }
+
+    /// How many moves the game grew by: the new end's place on the mainline
+    /// past the old one's (the root sits before the first move).
+    private static func plies(from oldEnd: Int, to tip: Int, in line: [Int], was oldLine: [Int]) -> Int {
+        let before = oldLine.firstIndex(of: oldEnd) ?? -1
+        return max(0, (line.firstIndex(of: tip) ?? -1) - before)
     }
 
     /// The live clock runs from the site's time for the last move when it

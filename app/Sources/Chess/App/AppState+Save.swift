@@ -80,7 +80,8 @@ extension AppState {
     /// every finished engine search and the think times of moves played here.
     var snapshot: SavedGame {
         let reviewed = review.nodes.isEmpty ? nil
-            : SavedGame.Review(nodes: review.nodes, evals: review.evals, verdicts: review.verdicts, summary: review.summary)
+            : SavedGame.Review(nodes: review.nodes, evals: review.evals, verdicts: review.verdicts, summary: review.summary,
+                               rules: SavedGame.Review.currentRules)
         return SavedGame(startFen: tree[GameTree.root].fen, entries: tree.entries, current: current,
                          tags: tags, result: result, flipped: flipped, review: reviewed, analyses: live.finished,
                          thinkTimes: thinkTimes, liveLink: following?.link, gameEnd: tree.gameEnd)
@@ -126,8 +127,9 @@ extension AppState {
         // A review still running in the background (a re-run, say) comes
         // back on screen first; else the saved one, which, if it was cut
         // short or the game grew since, keeps what it found and reviews the rest.
+        // One rated under older rules is redone from the start.
         if resumeBackgroundReview(for: gameID) {
-        } else if let r = saved.review {
+        } else if let r = saved.review, r.isCurrent {
             review = ReviewState(nodes: r.nodes.compactMap { ids[$0] }, evals: r.evals, verdicts: r.verdicts, summary: r.summary)
             if r.summary == nil || review.nodes != tree.mainline { startReview(keepingResults: true) }
         } else {

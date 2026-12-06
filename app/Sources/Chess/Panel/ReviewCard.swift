@@ -138,14 +138,15 @@ private struct TallyRow: View {
 
     var body: some View {
         let summary = state.review.summary
-        let counts = summary?.counts[white ? "w" : "b"] ?? [:]
+        let side = white ? "w" : "b"
+        let counts = (state.plainRatings ? summary?.plainCounts?[side] : summary?.counts[side]) ?? [:]
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("\(white ? state.whiteName : state.blackName)'s play").font(Theme.ui(11.5, .semibold)).foregroundStyle(Theme.text)
                 Spacer()
             }
             HStack(spacing: 0) {
-                ForEach(MoveClassStyle.tallyOrder, id: \.self) { c in
+                ForEach(state.plainRatings ? MoveClassStyle.plainTallyOrder : MoveClassStyle.tallyOrder, id: \.self) { c in
                     VStack(spacing: 4) {
                         ClassBadge(moveClass: c, size: 18)
                         Text("\(count(c, in: counts))").font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(Theme.text)

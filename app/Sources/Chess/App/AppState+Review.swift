@@ -53,7 +53,17 @@ extension AppState {
     /// The verdict on the move that led to node id, if the review reached it.
     func verdict(for id: Int) -> ReviewMove? {
         guard let index = review.nodes.firstIndex(of: id) else { return nil }
-        return review.verdicts[index]
+        return review.verdicts[index]?.shown(plain: plainRatings)
+    }
+
+    /// Every verdict so far, graded the way the player chose.
+    var shownVerdicts: [ReviewMove] {
+        review.verdicts.values.map { $0.shown(plain: plainRatings) }
+    }
+
+    /// Both boards grade moves the same way.
+    func setPlainRatings(_ on: Bool) {
+        for board in AppState.boards { board.plainRatings = on }
     }
 
     func reviewEval(at id: Int) -> Score? {

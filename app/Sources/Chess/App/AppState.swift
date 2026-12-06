@@ -1,12 +1,32 @@
 import SwiftUI
 
-/// Everything the window shows: the game tree and where we are in it, the
+/// Everything a board shows: the game tree and where we are in it, the
 /// board's pieces and marks, the live engine and the review. Split by job
 /// into AppState+Moves, +Engine, +Review and +Import.
+///
+/// There are two: the window's (`shared`) and the menu bar app's (`menu`).
+/// Each has its own game, page, puzzle and engine, so neither moves the
+/// other; they share only the games library and the saved settings.
 @Observable
 @MainActor
 final class AppState {
-    static let shared = AppState()
+    static let shared = AppState(role: .window, library: .shared)
+    /// Booted the first time the menu bar app opens.
+    static let menu = AppState(role: .menu, library: .shared)
+
+    /// Both boards, for settings that change on both at once.
+    static var boards: [AppState] { [shared, menu] }
+
+    enum Role { case window, menu }
+    let role: Role
+    /// The games both boards list; the window keeps its live games in sync.
+    let library: GameLibrary
+    @ObservationIgnored private var booted = false
+
+    init(role: Role, library: GameLibrary) {
+        self.role = role
+        self.library = library
+    }
     static let startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
     let client = EngineClient()
@@ -111,6 +131,15 @@ final class AppState {
     var evalBarOnly = UserDefaults.standard.bool(forKey: "evalBarOnly") {
         didSet { UserDefaults.standard.set(evalBarOnly, forKey: "evalBarOnly") }
     }
+    /// Arrows for every engine line, not just the best: 2, 3, 4, 5 on badges.
+    var lineArrows = UserDefaults.standard.bool(forKey: "lineArrows") {
+        didSet { UserDefaults.standard.set(lineArrows, forKey: "lineArrows") }
+    }
+    /// Grade moves by the engine alone (best … blunder), without Chess.com's
+    /// brilliant, great, book, forced and miss rules.
+    var plainRatings = UserDefaults.standard.bool(forKey: "plainRatings") {
+        didSet { UserDefaults.standard.set(plainRatings, forKey: "plainRatings") }
+    }
     var review = ReviewState()
     /// Reviews of saved games still running after the board moved on, by review id.
     var backgroundReviews: [Int: BackgroundReview] = [:]
@@ -123,9 +152,15 @@ final class AppState {
     var savedTitle: String?
     /// The name being typed in the save box; nil while it's closed.
     var savePrompt: String?
-    var savedGames: [SavedGameRow] = []
+    var savedGames: [SavedGameRow] {
+        get { library.savedGames }
+        set { library.savedGames = newValue }
+    }
     /// Finished bot games, kept automatically; and which of them is on the board.
-    var botGames: [SavedGameRow] = []
+    var botGames: [SavedGameRow] {
+        get { library.botGames }
+        set { library.botGames = newValue }
+    }
     var historyID: Int64?
     /// A save of the game on the board waiting for changes to settle (AppState+Autosave).
     @ObservationIgnored var autosave: Task<Void, Never>?
@@ -143,8 +178,11 @@ final class AppState {
     }
     /// The sync button's check is under way.
     var liveSyncing = false
-    /// Moves that came into saved live games while they weren't on the board, by game.
-    var unseenMoves: [Int64: Int] = [:]
+    /// Moves that came into saved live games while they weren't on a board, by game.
+    var unseenMoves: [Int64: Int] {
+        get { library.unseenMoves }
+        set { library.unseenMoves = newValue }
+    }
 
     enum ImportTab: Hashable { case paste, chessCom, lichess, saved }
 
@@ -159,7 +197,10 @@ final class AppState {
     var lastMove: Ply? { node.ply }
 
     func boot() {
+        guard !booted else { return }
+        booted = true
         loadAppearance()
+        live.lineCount = Self.savedLineCount
         tracker.update(to: placement(of: fen))
         refreshSaved()
         client.onEvent = { [weak self] name, data in self?.handle(event: name, data: data) }
@@ -176,7 +217,8 @@ final class AppState {
             }
             inspect(current)
             restartAnalysis()
-            watchLiveGames()
+            // One watcher for the shared library is enough.
+            if role == .window { watchLiveGames() }
         }
     }
 

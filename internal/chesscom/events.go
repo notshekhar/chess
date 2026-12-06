@@ -23,14 +23,16 @@ func IsEventLink(link string) bool { return eventLink.MatchString(link) }
 // eventGame is the part of the events API's answer the app needs.
 type eventGame struct {
 	Game struct {
-		Slug     string                       `json:"slug"`
-		Result   string                       `json:"result"`
-		StartAt  string                       `json:"startAt"`
-		Site     string                       `json:"site"`
-		WhiteElo int                          `json:"whiteElo"`
-		BlackElo int                          `json:"blackElo"`
-		White    struct{ Name, Title string } `json:"white"`
-		Black    struct{ Name, Title string } `json:"black"`
+		Slug    string `json:"slug"`
+		Result  string `json:"result"`
+		StartAt string `json:"startAt"`
+		// LastMoveAt is when the latest move was played: a live clock runs from it.
+		LastMoveAt string                       `json:"lastMoveAt"`
+		Site       string                       `json:"site"`
+		WhiteElo   int                          `json:"whiteElo"`
+		BlackElo   int                          `json:"blackElo"`
+		White      struct{ Name, Title string } `json:"white"`
+		Black      struct{ Name, Title string } `json:"black"`
 	} `json:"game"`
 	Room struct {
 		Name        string `json:"name"`
@@ -66,7 +68,17 @@ func (c *Client) EventGame(ctx context.Context, link string) (*online.Fetched, e
 	if live {
 		result = "*"
 	}
-	return &online.Fetched{PGN: g.pgn(m[2], result), Live: live, White: g.Game.White.Name, Black: g.Game.Black.Name}, nil
+	return &online.Fetched{PGN: g.pgn(m[2], result), Live: live, White: g.Game.White.Name, Black: g.Game.Black.Name,
+		LastMoveAt: unixMillis(g.Game.LastMoveAt)}, nil
+}
+
+// unixMillis reads an API time ("2026-12-06T16:03:57.406Z"); 0 if there's none.
+func unixMillis(stamp string) int64 {
+	t, err := time.Parse(time.RFC3339Nano, stamp)
+	if err != nil {
+		return 0
+	}
+	return t.UnixMilli()
 }
 
 // pgn writes the game out with its tags and each move's clock.

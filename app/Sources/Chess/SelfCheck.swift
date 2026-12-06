@@ -23,6 +23,9 @@ enum SelfCheck {
         liveGamesKeepTheirMainline()
         endingsStampTheLastMove()
         pagesFollowWhatYouOpen()
+        menuAppStandsApart()
+        oldReviewsAreRedone()
+        plainRatingsShowTheEngineGrade()
         capturesCount()
         soundsFollowTheSite()
         flightsFollowTheSite()
@@ -197,6 +200,7 @@ enum SelfCheck {
         check(tree.adoptGame([e4]) == played && tree.mainline == [tip, played], "an older, shorter answer from the site changes nothing")
         let rows = MoveRow.build(tree)
         check(rows.contains { if case .variation(let s) = $0.kind { return s == tried } else { return false } }, "the tried move is listed as a variation")
+        liveMovesBringTheBoardBack(e4, e5)
 
         let saved = SavedGame(startFen: AppState.startFen, entries: tree.entries, current: tried, tags: [:], result: "*",
                               flipped: false, review: nil, analyses: nil, thinkTimes: nil, liveLink: "https://lichess.org/abcdefgh", gameEnd: tree.gameEnd)
@@ -279,6 +283,121 @@ enum SelfCheck {
         check(state.page == .play && state.showBotPicker, "Play opens on the bot picker")
         state.showBotPicker = false
         state.page = .analyse
+    }
+
+    /// The menu bar app has its own screen: opening a game or puzzles there
+    /// leaves the window's board and page alone, while both list the same games.
+    static func menuAppStandsApart() {
+        let window = AppState.shared, menu = AppState.menu
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chess-menu-\(UUID().uuidString)")
+        setenv("CHESS_HOME", folder.path, 1)
+        defer {
+            unsetenv("CHESS_HOME")
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let saved = SavedGame(startFen: AppState.startFen, entries: [], current: GameTree.root, tags: [:], result: "*",
+                              flipped: false, review: nil, analyses: nil, thinkTimes: nil)
+        guard let id = try? menu.store.save(saved, title: "Menu game", moves: 0, id: nil) else { return check(false, "temp store saves") }
+        menu.refreshSaved()
+        check(window.savedGames.contains { $0.id == id }, "a save made from the menu lists in the window too")
+        window.page = .play
+        window.savedID = nil
+        menu.unseenMoves[id] = 2
+        check(window.unseenMoves[id] == 2, "both see the same unseen live moves")
+        if let row = menu.savedGames.first(where: { $0.id == id }) { menu.openSaved(row) }
+        check(menu.savedID == id && window.savedID == nil && window.page == .play,
+              "opening a game in the menu leaves the window's board and page: \(window.page)")
+        check(window.unseenMoves[id] == nil, "looking at it in the menu counts as seen")
+        menu.page = .puzzles
+        check(window.page == .play, "puzzles in the menu don't turn the window's page")
+        let lines = window.live.lineCount, arrows = window.lineArrows
+        menu.setLineCount(5)
+        menu.setLineArrows(true)
+        check(window.live.lineCount == 5 && window.lineArrows, "engine lines set in the menu show in the window too")
+        window.setLineCount(lines)
+        window.setLineArrows(arrows)
+        menu.page = .analyse
+        menu.savedID = nil
+        menu.savedTitle = nil
+        window.page = .analyse
+        window.refreshSaved()
+    }
+
+    /// Exploring a line in a live game: the players' next move takes the
+    /// board to it, and the line you were in stays as a variation.
+    static func liveMovesBringTheBoardBack(_ e4: Ply, _ e5: Ply) {
+        let state = AppState.menu
+        state.tree = GameTree(startFen: AppState.startFen)
+        let tip = state.tree.adoptGame([e4])
+        state.tree.gameEnd = tip
+        let explored = state.tree.add(ply("d7d5", "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"), after: tip)
+        state.current = explored
+        let game: Int64 = -42
+        state.savedID = game
+        state.merge(LoadedGame(tags: [:], startFen: AppState.startFen, plies: [e4, e5], result: "*"), lastMove: nil)
+        let played = state.tree.mainline.last ?? GameTree.root
+        check(state.current == played && state.tree[played].ply?.uci == "e7e5",
+              "a live move brings the board to it from a line you were exploring")
+        check(state.tree.nodes[explored] != nil, "the explored line stays in the tree")
+        check(state.unseenMoves[game] == 1, "a move made while the menu bar app is closed counts as unseen: \(state.unseenMoves[game] ?? 0)")
+        // The window following the same game too: one move still counts once.
+        AppState.shared.savedID = game
+        state.unseenMoves[game] = nil
+        state.noteUnseen(1)
+        AppState.shared.noteUnseen(1)
+        check(state.unseenMoves[game] == 1, "a move both boards follow counts once: \(state.unseenMoves[game] ?? 0)")
+        AppState.shared.savedID = nil
+        state.cameOnScreen()
+        check(state.unseenMoves[game] == nil, "showing the menu bar app marks it seen")
+        state.savedID = nil
+        state.tree = GameTree(startFen: AppState.startFen)
+    }
+
+    /// A saved review made under older rating rules is redone when the game
+    /// opens, so a sacrifice the old rules called "best" can become brilliant.
+    /// The plain-ratings setting swaps each verdict for the engine's own
+    /// grade, and a review from before it existed keeps its verdict.
+    static func plainRatingsShowTheEngineGrade() {
+        func move(_ json: String) -> ReviewMove? {
+            try? JSONDecoder().decode(ReviewMove.self, from: Data(json.utf8))
+        }
+        let idea = #""idea":{"text":"x"}"#
+        guard let sac = move(#"{"review":1,"index":0,"class":"brilliant","raw":"best","accuracy":100,"# + idea + "}"),
+              let only = move(#"{"review":1,"index":1,"class":"forced","raw":"best","accuracy":100,"# + idea + "}"),
+              let old = move(#"{"review":1,"index":2,"class":"great","accuracy":100,"# + idea + "}") else {
+            return check(false, "review moves with forced and raw grades decode")
+        }
+        check(sac.shown(plain: true).class == .best && sac.shown(plain: false).class == .brilliant,
+              "plain ratings show the engine's grade, Chess.com's otherwise")
+        check(only.class == .forced && MoveClassStyle.bucket(.forced) == .good, "the only legal move reads as forced")
+        check(old.shown(plain: true).class == .great, "a review without plain grades keeps its verdicts")
+    }
+
+    static func oldReviewsAreRedone() {
+        let state = AppState.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chess-rules-\(UUID().uuidString)")
+        setenv("CHESS_HOME", folder.path, 1)
+        defer {
+            unsetenv("CHESS_HOME")
+            try? FileManager.default.removeItem(at: folder)
+            state.savedID = nil
+            state.savedTitle = nil
+            state.tree = GameTree(startFen: AppState.startFen)
+        }
+        let e4 = ply("e2e4", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
+        let verdict = ReviewMove(review: 1, index: 0, class: .best, raw: .best, best: nil, accuracy: 100,
+                                 idea: Idea(text: "old", better: nil, betterSan: nil, line: nil))
+        func opened(rules: Int?) -> Int {
+            let review = SavedGame.Review(nodes: [1], evals: [:], verdicts: [0: verdict], summary: nil, rules: rules)
+            let saved = SavedGame(startFen: AppState.startFen, entries: [.init(id: 1, parent: 0, ply: e4)], current: 1,
+                                  tags: [:], result: "*", flipped: false, review: review, analyses: nil, thinkTimes: nil)
+            guard let id = try? state.store.save(saved, title: "Rules", moves: 1, id: nil),
+                  let row = ((try? state.store.list()) ?? []).first(where: { $0.id == id }) else { return -1 }
+            state.openSaved(row)
+            return state.review.verdicts.count
+        }
+        check(opened(rules: nil) == 0, "a review under the old rules is redone on opening")
+        check(opened(rules: SavedGame.Review.currentRules) == 1, "a review under today's rules is kept")
     }
 
     static func lookingBackKeepsTheGameLive() {

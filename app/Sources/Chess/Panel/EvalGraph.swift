@@ -52,7 +52,7 @@ struct EvalGraph: View {
     }
 
     private func markers(size: CGSize, count: Int) -> some View {
-        ForEach(Array(state.review.verdicts.values.filter { Self.marked.contains($0.class) }), id: \.index) { v in
+        ForEach(Array(state.shownVerdicts.filter { Self.marked.contains($0.class) }), id: \.index) { v in
             if let score = state.review.evals[v.index + 1] {
                 let p = point(v.index + 1, score, size: size, count: count)
                 ClassBadge(moveClass: v.class, size: 15)

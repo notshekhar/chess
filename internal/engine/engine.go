@@ -213,6 +213,9 @@ func (e *Engine) setOption(name, value string) error {
 	return e.send(fmt.Sprintf("setoption name %s value %s", name, value))
 }
 
+// closeGrace is how long Close waits for Stockfish to quit before killing it.
+const closeGrace = 2 * time.Second
+
 // Close stops the engine process.
 func (e *Engine) Close() error {
 	e.mu.Lock()
@@ -220,13 +223,16 @@ func (e *Engine) Close() error {
 	if e.closed {
 		return nil
 	}
-	e.closed = true
+	// Quit before marking it closed: send refuses a closed engine. Closing
+	// stdin too means it sees the end even if the line is lost.
 	e.send("quit")
+	e.closed = true
+	e.stdin.Close()
 	done := make(chan struct{})
 	go func() { e.cmd.Wait(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(closeGrace):
 		e.cmd.Process.Kill()
 		<-done
 	}

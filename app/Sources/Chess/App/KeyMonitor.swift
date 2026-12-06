@@ -9,10 +9,11 @@ final class KeyMonitor {
     private var keys: Any?
     private var clicks: Any?
 
-    func install(_ state: AppState) {
+    /// `board` says which board a key typed in a window belongs to.
+    func install(_ board: @escaping @MainActor (NSWindow?) -> AppState) {
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard !Self.belongsToTextBox(event), event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
-            return Self.handle(event, state) ? nil : event
+            return Self.handle(event, board(event.window)) ? nil : event
         }
         clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
             Self.dropTextFocus(unlessClickIsIn: event)

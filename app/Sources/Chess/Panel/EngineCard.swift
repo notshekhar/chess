@@ -134,8 +134,8 @@ private struct EngineLineRow: View {
     }
 }
 
-/// The slider icon: how many engine lines to show.
-private struct LineCountMenu: View {
+/// The slider icon: how many engine lines to show, and whether each gets an arrow.
+struct LineCountMenu: View {
     @Environment(AppState.self) private var state
     @State private var open = false
 
@@ -153,10 +153,21 @@ private struct LineCountMenu: View {
                                 Spacer()
                                 if state.live.lineCount == n { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) }
                             }
-                            .frame(width: 110)
+                            .frame(width: 176)
                         }
                         .buttonStyle(MenuRowStyle())
                     }
+                    Rectangle().fill(Theme.hairline).frame(height: 1).padding(.vertical, 6)
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Arrows for every line").font(Theme.ui(12)).foregroundStyle(Theme.text)
+                            Text("2nd to 5th best, numbered").font(Theme.ui(10.5)).foregroundStyle(Theme.faint)
+                        }
+                        Spacer(minLength: 0)
+                        Switch(isOn: Binding(get: { state.lineArrows }, set: { state.setLineArrows($0) }))
+                    }
+                    .padding(.horizontal, 8)
+                    .help("Show each engine line's move on the board, not just the best (⇧⌘A)")
                 }
                 .padding(8)
                 .background(Theme.card)

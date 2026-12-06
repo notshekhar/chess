@@ -90,22 +90,22 @@ func TestRecaptureReadsAsTakingBack(t *testing.T) {
 	}
 }
 
-// In the Fried Liver, 6...Kxf7 takes back and 7...Ke6 answers check: both
-// forced, so neither can be great however bad the alternatives are.
-func TestForcedMovesAreNotGreat(t *testing.T) {
+// In the Fried Liver, 6...Kxf7 takes back and 7...Ke6 answers check: both obvious,
+// so neither can be great however bad the alternatives are.
+func TestObviousMovesAreNotGreat(t *testing.T) {
 	earlier, _ := chess.ParseFEN("r1bqkb1r/ppp2ppp/2n5/3np1N1/2B5/8/PPPP1PPP/RNBQK2R w KQkq - 0 6")
 	before, after, m := step(t, "r1bqkb1r/ppp2Npp/2n5/3np3/2B5/8/PPPP1PPP/RNBQK2R b KQkq - 0 6", "Kxf7", nil, 0, 0)
 	nxf7 := mustUCI(t, earlier, "g5f7")
-	if !forced(&before.pos, &after.pos, m, nxf7, &earlier) {
-		t.Error("Kxf7 taking the knight that just captured isn't forced")
+	if !obvious(&before.pos, &after.pos, m, nxf7, &earlier) {
+		t.Error("Kxf7 taking the knight that just captured isn't obvious")
 	}
 	before, after, m = step(t, "r1bq1b1r/ppp2kpp/2n5/3np3/2B5/5Q2/PPPP1PPP/RNB1K2R b KQ - 1 7", "Ke6", nil, 0, 0)
-	if !forced(&before.pos, &after.pos, m, chess.NoMove, nil) {
-		t.Error("Ke6 out of check isn't forced")
+	if !obvious(&before.pos, &after.pos, m, chess.NoMove, nil) {
+		t.Error("Ke6 out of check isn't obvious")
 	}
 	before, after, m = step(t, chess.StartFEN, "e4", nil, 0, 0)
-	if forced(&before.pos, &after.pos, m, chess.NoMove, nil) {
-		t.Error("1.e4 called forced")
+	if obvious(&before.pos, &after.pos, m, chess.NoMove, nil) {
+		t.Error("1.e4 called obvious")
 	}
 }
 

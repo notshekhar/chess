@@ -69,7 +69,7 @@ extension AppState {
     }
 
     /// On the latest move of a game being followed live, where its clock runs.
-    private var isAtLiveTip: Bool {
+    var isAtLiveTip: Bool {
         following != nil && current == (tree.mainline.last ?? GameTree.root)
     }
 

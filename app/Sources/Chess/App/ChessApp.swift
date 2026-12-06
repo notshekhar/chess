@@ -12,7 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.boot()
         // A screenshot run opens behind, so it can't steal the user's typing.
         MainWindow.show(state, activate: !WindowShot.asked)
-        keys.install(state)
+        // Keys go to the board of the window they're typed in.
+        keys.install { MenuWindows.owns($0) ? .menu : .shared }
+        if !WindowShot.asked { MenuStatusItem.shared.install() }
         quitCleanlyOnSignals()
         WindowShot.scheduleIfAsked(state)
         if let path = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("-") }) {
@@ -38,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// chess-engine is Chess's child: it goes when Chess goes.
     func applicationWillTerminate(_ notification: Notification) {
         AppState.shared.shutdown()
+        AppState.menu.shutdown()
     }
 
     /// Closing the window keeps Chess in the menu bar; Quit there really quits.
@@ -53,16 +56,9 @@ struct ChessApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @State private var state = AppState.shared
 
-    /// The window itself is MainWindow; the scenes carry the menus and the
-    /// menu bar's quick board.
+    /// The window itself is MainWindow and the menu bar's knight is
+    /// MenuStatusItem; the scene carries the menus.
     var body: some Scene {
-        MenuBarExtra {
-            QuickBoard().environment(state)
-        } label: {
-            MenuBarKnight()
-        }
-        .menuBarExtraStyle(.window)
-
         Settings { EmptyView() }
             .commands {
                 CommandGroup(replacing: .appSettings) {
@@ -96,6 +92,8 @@ struct ChessApp: App {
                         .keyboardShortcut("e", modifiers: [.command, .shift])
                     Button(state.evalBarOnly ? "Hide Eval Bar When Engine Is Off" : "Keep Eval Bar When Engine Is Off") { state.setEvalBarOnly(!state.evalBarOnly) }
                         .keyboardShortcut("b", modifiers: [.command, .shift])
+                    Button(state.lineArrows ? "Show Only the Best Move's Arrow" : "Show Arrows for Every Line") { state.setLineArrows(!state.lineArrows) }
+                        .keyboardShortcut("a", modifiers: [.command, .shift])
                     Button("Go Deeper") { state.goDeeper() }.keyboardShortcut("d", modifiers: [.command, .shift])
                     Button(state.soundEnabled ? "Mute Sounds" : "Unmute Sounds") { state.toggleSound() }
                         .keyboardShortcut("m", modifiers: [.command, .shift])

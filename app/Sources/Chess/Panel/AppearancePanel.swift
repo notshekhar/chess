@@ -200,6 +200,8 @@ private struct GeneralSection: View {
             row("Sounds", on: state.soundEnabled) { state.toggleSound() }
             row("Engine on the board", on: state.live.enabled) { state.setEngine(!state.live.enabled) }
             row("Eval bar with the engine off", on: state.evalBarOnly) { state.setEvalBarOnly(!state.evalBarOnly) }
+            row("Arrows for every engine line", on: state.lineArrows) { state.setLineArrows(!state.lineArrows) }
+            row("Chess.com-style move ratings", on: !state.plainRatings) { state.setPlainRatings(!state.plainRatings) }
         }
     }
 

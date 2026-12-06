@@ -32,17 +32,19 @@ var pieceNames = [6]string{"pawn", "knight", "bishop", "rook", "queen", "king"}
 // position before the opponent's last move (nil near the start): a capture
 // that only gets back to that material balance is taking back, not winning.
 func explain(before, after searched, played chess.Move, earlier *chess.Position, class Class) Idea {
+	if class == Miss {
+		return explainMiss(before, after, played)
+	}
 	if class == Inaccuracy || class == Mistake || class == Blunder {
 		return explainError(before, after, played)
 	}
 	pos, next := before.pos, after.pos
-	moved, _, _ := pos.PieceAt(played.From())
 	switch {
 	case next.IsCheckmate():
 		return Idea{Text: "Checkmate!"}
 	case class == Brilliant:
-		given := pieceNames[moved]
-		return Idea{Text: fmt.Sprintf("A brilliant sacrifice: you give up your %s, and it works.", given)}
+		given, _ := offered(&pos, &next, played)
+		return Idea{Text: fmt.Sprintf("A brilliant sacrifice: you give up your %s, and it works.", pieceNames[given])}
 	case class == Great:
 		return Idea{Text: "The only move that keeps your position together. Well found."}
 	}
@@ -85,6 +87,17 @@ func explainError(before, after searched, played chess.Move) Idea {
 	}
 	if idea.BetterSAN != "" {
 		idea.Text += " " + idea.BetterSAN + " was better."
+	}
+	return idea
+}
+
+// explainMiss: the opponent's mistake was there to punish, and this lets it
+// go; the better move is the one that would have.
+func explainMiss(before, after searched, played chess.Move) Idea {
+	idea := explainError(before, after, played)
+	idea.Text = "A missed chance: your opponent's last move gave you the upper hand, and this lets it slip."
+	if idea.BetterSAN != "" {
+		idea.Text += " " + idea.BetterSAN + " would have kept it."
 	}
 	return idea
 }

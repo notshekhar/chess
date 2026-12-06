@@ -46,6 +46,10 @@ enum BoardInk {
     static let checkEdge = Color(hex: 0xF35342)
     // The site draws every arrow at 80% opacity.
     static let engineArrow = Color.white.opacity(0.8)
+    /// The other lines fade with their rank, so the order reads at a glance.
+    static func engineArrow(rank: Int) -> Color {
+        rank <= 1 ? engineArrow : Color.white.opacity(max(0.22, 0.45 - Double(rank - 2) * 0.08))
+    }
     static let threatArrow = Color(hex: 0x7D65A9).opacity(0.8)
     static let userArrow = Color(hex: 0xF5B83D).opacity(0.85)
     static let userMark = Color(hex: 0xFF4D31).opacity(0.75)

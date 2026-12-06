@@ -38,6 +38,8 @@ struct MovesCard: View {
             .onChange(of: state.current) { _, id in
                 proxy.scrollTo(rowID(containing: id))
             }
+            // Opened partway through a game: start at the move on the board.
+            .onAppear { proxy.scrollTo(rowID(containing: state.current), anchor: .center) }
         }
     }
 

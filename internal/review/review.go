@@ -6,6 +6,7 @@ import (
 
 	"github.com/notshekhar/chess/internal/chess"
 	"github.com/notshekhar/chess/internal/engine"
+	"github.com/notshekhar/chess/internal/opening"
 )
 
 // Analyzer is the slice of the engine the review needs, so tests can fake it.
@@ -30,8 +31,10 @@ type PositionResult struct {
 
 // MoveResult is the verdict on move Index (0 is the first move).
 type MoveResult struct {
-	Index    int     `json:"index"`
-	Class    Class   `json:"class"`
+	Index int   `json:"index"`
+	Class Class `json:"class"`
+	// Raw is the engine-only grade (Plain), for players who turn the rules off.
+	Raw      Class   `json:"raw"`
 	Best     string  `json:"best,omitempty"` // what the engine preferred, UCI
 	Accuracy float64 `json:"accuracy"`
 	Idea     Idea    `json:"idea"`
@@ -41,6 +44,8 @@ type MoveResult struct {
 type Summary struct {
 	Accuracy Sides            `json:"accuracy"`
 	Counts   map[string]Tally `json:"counts"` // "w" and "b"
+	// PlainCounts tallies the engine-only grades the same way.
+	PlainCounts map[string]Tally `json:"plainCounts"`
 	// Rating is each side's game rating (rating.go), 0 when too short to tell.
 	Rating Ratings `json:"rating"`
 }
@@ -99,7 +104,7 @@ func Run(ctx context.Context, pool []Analyzer, memo *Memo, startFEN string, move
 	defer wait()
 	defer cancel()
 	tally := newTally(positions[0].SideToMove())
-	var prev searched
+	var prev, prevPrev searched
 	for i := range positions {
 		var got outcome
 		select {
@@ -122,11 +127,15 @@ func Run(ctx context.Context, pool []Analyzer, memo *Memo, startFEN string, move
 			if i >= 2 {
 				earlier, last = &positions[i-2], played[i-2]
 			}
-			m := verdict(prev, cur, played[i-1], last, earlier, i-1)
+			opponentLost := 0.0
+			if i >= 2 {
+				opponentLost = winLost(prevPrev.moverEval, -prev.moverEval)
+			}
+			m := verdict(prev, cur, played[i-1], last, earlier, i-1, opponentLost)
 			tally.add(m, prev.white, cur.white)
 			sink.Move(m)
 		}
-		prev = cur
+		prevPrev, prev = prev, cur
 	}
 	return tally.summary(speed, len(moves)/2), nil
 }
@@ -184,42 +193,63 @@ func whiteView(p chess.Position, moverScore float64, moverMate int) Eval {
 	return Eval{CP: -int(moverScore), Mate: -moverMate}
 }
 
+// winLost is the win-% a mover gives away going from eval before to after
+// (centipawns, their view), never negative.
+func winLost(before, after float64) float64 {
+	return max(0, WinPercent(before)-WinPercent(after))
+}
+
 // verdict rates the move that led from before to after. The mover's eval
 // after is the negation of the opponent's eval in the new position.
-func verdict(before, after searched, played, last chess.Move, earlier *chess.Position, index int) MoveResult {
+// opponentLost is what the opponent's previous move gave away.
+func verdict(before, after searched, played, last chess.Move, earlier *chess.Position, index int, opponentLost float64) MoveResult {
 	evalBefore := before.moverEval
 	evalAfter := -after.moverEval
-	loss := max(0, evalBefore-evalAfter)
+	isBest := before.hasBest && played == before.best
+	lost := winLost(evalBefore, evalAfter)
 	// Two independent searches disagree by tens of centipawns; the engine's
 	// own choice should never read as a loss.
-	if before.hasBest && played == before.best {
-		loss = 0
+	if isBest {
+		lost = 0
 	}
-	class := Classify(Input{
+	accuracy := MoveAccuracy(WinPercent(evalBefore), WinPercent(evalAfter))
+	if lost == 0 {
+		accuracy = 100
+	}
+	m := MoveResult{Index: index, Raw: Plain(isBest, lost), Accuracy: accuracy}
+	if before.hasBest {
+		m.Best = before.best.String()
+	}
+	if len(before.pos.LegalMoves()) == 1 {
+		m.Class, m.Accuracy = Forced, 100
+		m.Idea = Idea{Text: "The only legal move."}
+		return m
+	}
+	if book, ok := opening.Lookup(after.pos); ok {
+		m.Class, m.Accuracy = Book, 100 // theory is played from memory
+		m.Idea = Idea{Text: fmt.Sprintf("Opening theory: %s (%s).", book.Name, book.ECO)}
+		return m
+	}
+	m.Class = Classify(Input{
 		Played: played, Best: before.best, HasBest: before.hasBest,
-		Loss: loss, OnlyMoveGap: before.gap, HasGap: before.hasGap,
+		Lost: lost, OnlyMoveGap: before.gap, HasGap: before.hasGap,
+		OpponentLost:    opponentLost,
+		LosesMaterial:   losesMaterialOrGame(before, after),
 		EvalBeforeMover: evalBefore, EvalAfterMover: evalAfter,
 		Before: &before.pos, After: &after.pos,
 	})
-	if class == Great && forced(&before.pos, &after.pos, played, last, earlier) {
-		class = Best
+	if m.Class == Great && obvious(&before.pos, &after.pos, played, last, earlier) {
+		m.Class = Best
 	}
-	best := ""
-	if before.hasBest {
-		best = before.best.String()
-	}
-	accuracy := MoveAccuracy(WinPercent(evalBefore), WinPercent(evalAfter))
-	if loss == 0 {
-		accuracy = 100
-	}
-	return MoveResult{Index: index, Class: class, Best: best, Accuracy: accuracy, Idea: explain(before, after, played, earlier, class)}
+	m.Idea = explain(before, after, played, earlier, m.Class)
+	return m
 }
 
-// forced reports a move anyone would find: getting out of check, capturing
+// obvious reports a move anyone would find: getting out of check, capturing
 // the piece that just moved (last is the opponent's move), or taking back
 // material just lost. The second line is far worse there by nature, so such
 // moves are best, never great.
-func forced(before, after *chess.Position, played, last chess.Move, earlier *chess.Position) bool {
+func obvious(before, after *chess.Position, played, last chess.Move, earlier *chess.Position) bool {
 	if before.InCheck() {
 		return true
 	}
@@ -234,12 +264,13 @@ func forced(before, after *chess.Position, played, last chess.Move, earlier *che
 type tally struct {
 	firstMover chess.Color
 	counts     map[string]Tally
+	plain      map[string]Tally
 	sum, n     [2]float64
 	rating     [2]ratingInput
 }
 
 func newTally(firstMover chess.Color) *tally {
-	return &tally{firstMover: firstMover, counts: map[string]Tally{"w": {}, "b": {}}}
+	return &tally{firstMover: firstMover, counts: map[string]Tally{"w": {}, "b": {}}, plain: map[string]Tally{"w": {}, "b": {}}}
 }
 
 // add counts move m, which took the game from eval before to eval after (White's view).
@@ -253,6 +284,7 @@ func (t *tally) add(m MoveResult, before, after Eval) {
 		key = "b"
 	}
 	t.counts[key][m.Class]++
+	t.plain[key][m.Raw]++
 	t.sum[side] += m.Accuracy
 	t.n[side]++
 	t.rating[side].add(before, after, side == chess.White)
@@ -266,8 +298,9 @@ func (t *tally) summary(speed Speed, gameMoves int) *Summary {
 		return t.sum[c] / t.n[c]
 	}
 	return &Summary{
-		Accuracy: Sides{White: mean(chess.White), Black: mean(chess.Black)},
-		Counts:   t.counts,
-		Rating:   Ratings{White: t.rating[chess.White].estimate(speed, gameMoves), Black: t.rating[chess.Black].estimate(speed, gameMoves)},
+		Accuracy:    Sides{White: mean(chess.White), Black: mean(chess.Black)},
+		Counts:      t.counts,
+		PlainCounts: t.plain,
+		Rating:      Ratings{White: t.rating[chess.White].estimate(speed, gameMoves), Black: t.rating[chess.Black].estimate(speed, gameMoves)},
 	}
 }

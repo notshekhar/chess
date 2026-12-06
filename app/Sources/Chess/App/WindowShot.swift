@@ -92,7 +92,7 @@ enum WindowShot {
                 try? await Task.sleep(for: .milliseconds(300))
                 state.forward()
                 try? await Task.sleep(for: .milliseconds(flightMS))
-                if let quick = env["CHESS_SHOT_QUICK"] { _ = saveQuickBoard(state, to: URL(fileURLWithPath: quick)) }
+                if let quick = env["CHESS_SHOT_QUICK"] { _ = await saveMenuApp(to: URL(fileURLWithPath: quick)) }
             let saved = save(to: URL(fileURLWithPath: out))
                 FileHandle.standardError.write(Data("chess shot: \(saved ? out : "failed") · flight \(state.hero?.style == nil ? "none" : "\(state.hero!.style)") · celebration \(state.celebration != nil)\n".utf8))
                 NSApp.terminate(nil)
@@ -110,6 +110,8 @@ enum WindowShot {
             }
             // Restored before quitting: the switch is saved in the user's defaults.
             let barBefore = state.evalBarOnly
+            let arrowsBefore = state.lineArrows
+            if env["CHESS_SHOT_LINE_ARROWS"] != nil { state.setLineArrows(true) }
             let botBefore = (state.botChoice, state.clockChoice, state.colourChoice)
             if env["CHESS_SHOT_EVALBAR"] != nil { state.setEvalBarOnly(true) }
             if let bot = env["CHESS_SHOT_MATCH"] {
@@ -132,6 +134,10 @@ enum WindowShot {
             // Restored before quitting, like the eval bar: the picks are saved in the user's defaults.
             let looksBefore = (state.theme, state.pieceSet, state.soundSet)
             if let look = env["CHESS_SHOT_APPEARANCE"] { await showAppearance(look, state) }
+            // CHESS_SHOT_OPEN=<title words> opens that saved game, as a click in the list does.
+            if let words = env["CHESS_SHOT_OPEN"], let row = state.savedGames.first(where: { $0.title.contains(words) }) {
+                state.openSaved(row)
+            }
             if env["CHESS_SHOT_PUZZLES"] != nil {
                 state.openPuzzles()
                 await waitFor { state.puzzle?.phase == .solving }
@@ -168,10 +174,12 @@ enum WindowShot {
             }
             try? await Task.sleep(for: env["CHESS_SHOT_SETTLE_MS"].flatMap(Int.init).map { .milliseconds($0) } ?? settle)
             if let name = env["CHESS_SHOT_SAVE"] { state.saveGame(named: name) }
-            if let quick = env["CHESS_SHOT_QUICK"] { _ = saveQuickBoard(state, to: URL(fileURLWithPath: quick)) }
+            if let quick = env["CHESS_SHOT_QUICK"] { _ = await saveMenuApp(to: URL(fileURLWithPath: quick)) }
+            if let popout = env["CHESS_SHOT_POPOUT"] { _ = savePopout(to: URL(fileURLWithPath: popout)) }
             let saved = save(to: URL(fileURLWithPath: out))
-            FileHandle.standardError.write(Data("chess shot: \(saved ? out : "failed") · engine \(state.engineName ?? state.engineProblem ?? "-") · plies \(state.tree.mainline.count) · reviewed \(state.review.verdicts.count) · stored searches \(state.live.finished.count) · depth \(state.liveDepth.map(String.init) ?? "-") · nodes \(state.live.analysis?.nodes ?? 0)\(matchLine(state)) · page \(state.page) · puzzle \(state.puzzle?.puzzle.id ?? "-") · following \(state.following != nil) · mainline \(state.tree.mainline.count) · on variation \(!state.tree.mainline.contains(state.current) && state.current != GameTree.root) · unseen \(state.unseenMoves)\n".utf8))
+            FileHandle.standardError.write(Data("chess shot: \(saved ? out : "failed") · engine \(state.engineName ?? state.engineProblem ?? "-") · plies \(state.tree.mainline.count) · reviewed \(state.review.verdicts.count) · stored searches \(state.live.finished.count) · depth \(state.liveDepth.map(String.init) ?? "-") · nodes \(state.live.analysis?.nodes ?? 0)\(matchLine(state)) · page \(state.page) · puzzle \(state.puzzle?.puzzle.id ?? "-") · following \(state.following != nil) · mainline \(state.tree.mainline.count) · on variation \(!state.tree.mainline.contains(state.current) && state.current != GameTree.root) · unseen \(state.unseenMoves) · clocks \(clockLine(state))\n".utf8))
             state.evalBarOnly = barBefore
+            state.lineArrows = arrowsBefore
             (state.botChoice, state.clockChoice, state.colourChoice) = botBefore
             (state.theme, state.pieceSet, state.soundSet) = looksBefore
             NSApp.terminate(nil)
@@ -192,6 +200,14 @@ enum WindowShot {
         }
     }
 
+    /// Both clocks as the board shows them now, and whether one is running.
+    private static func clockLine(_ state: AppState) -> String {
+        let now = Date()
+        let read = { (white: Bool) in ClockFace.format(state.clockReading(white: white, now: now)) }
+        let seen = state.following.map { String(format: "%.0fs ago", now.timeIntervalSince($0.lastMoveSeen)) } ?? "-"
+        return "w \(read(true)) b \(read(false)) running \(state.isTiming) last move seen \(seen) at tip \(state.isAtLiveTip)"
+    }
+
     private static func matchLine(_ state: AppState) -> String {
         guard let match = state.match else { return "" }
         let looking = state.current == match.tip ? "at the last move" : "looking back"
@@ -204,9 +220,28 @@ enum WindowShot {
         return write(view, to: url)
     }
 
-    /// The menu bar's board, drawn in a window of its own off screen.
-    private static func saveQuickBoard(_ state: AppState, to url: URL) -> Bool {
-        let host = NSHostingView(rootView: QuickBoard().environment(state))
+    /// The menu bar app, drawn in a window of its own off screen, on the tab
+    /// CHESS_SHOT_MENU_TAB names, with its own board: CHESS_SHOT_MENU_GAME
+    /// opens the newest save there (the window's board stays as it is). Its
+    /// tab is kept in a throwaway defaults suite so a shot never changes the
+    /// tab you left open.
+    private static func saveMenuApp(to url: URL) async -> Bool {
+        let env = ProcessInfo.processInfo.environment
+        let state = AppState.menu
+        state.sounds.silent = true
+        state.boot()
+        for _ in 0..<50 where state.engineName == nil && state.engineProblem == nil {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        let tab = env["CHESS_SHOT_MENU_TAB"].flatMap(MenuTab.init) ?? .board
+        if tab == .puzzles { state.openPuzzles() }
+        if env["CHESS_SHOT_MENU_GAME"] != nil, let row = state.savedGames.first { state.openSaved(row) }
+        try? await Task.sleep(for: .seconds(3))
+        let suite = "chess-shot-\(ProcessInfo.processInfo.processIdentifier)"
+        guard let defaults = UserDefaults(suiteName: suite) else { return false }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(tab.rawValue, forKey: "menuTab")
+        let host = NSHostingView(rootView: MenuApp().environment(state).defaultAppStorage(defaults))
         host.frame.size = host.fittingSize
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = host
@@ -216,6 +251,18 @@ enum WindowShot {
         host.display()
         defer { window.orderOut(nil) }
         return write(host, to: url)
+    }
+
+    /// The popped-out window, title bar and all, drawn off screen.
+    private static func savePopout(to url: URL) -> Bool {
+        let window = MenuPopout.make()
+        window.setFrameOrigin(NSPoint(x: -10_000, y: -10_000))
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        guard let frame = window.contentView?.superview else { return false }
+        frame.layoutSubtreeIfNeeded()
+        frame.display()
+        return write(frame, to: url)
     }
 
     private static func write(_ view: NSView, to url: URL) -> Bool {

@@ -79,7 +79,7 @@ extension SelfCheck {
         }
         let rookie = BotLevel(id: "rookie", name: "Rookie", rating: 600, blurb: "")
         state.turn(to: .play)
-        state.beginMatch(Match(opponent: .bot(rookie), youPlayWhite: true, clock: MatchClock(minutes: 10, increment: 0),
+        state.beginMatch(Match(opponent: .bot(rookie), youPlayWhite: true, clock: MatchClock(minutes: 1, increment: 0),
                                colourChoice: .white), tags: ["White": "Me", "Black": "Rookie", "Event": AppState.botEvent])
         state.commitMatchMove(e4, after: GameTree.root)
         _ = spin(until: { state.board(of: .play).tree.mainline.count >= 2 }, seconds: 10)
@@ -92,6 +92,7 @@ extension SelfCheck {
         check(state.tree.mainline.count == played, "and they stay there: \(state.tree.mainline.count)")
     }
 
+    /// (1-minute games: the bot's think time scales with the clock, so it answers within a second.)
     /// A bot game is on Play's list from its first move. Coming back after a
     /// quit with your clock run out while away loses on time; the bot turns
     /// down a draw when the position isn't level.
@@ -101,7 +102,7 @@ extension SelfCheck {
         }
         let rookie = BotLevel(id: "rookie", name: "Rookie", rating: 600, blurb: "")
         state.turn(to: .play)
-        state.beginMatch(Match(opponent: .bot(rookie), youPlayWhite: true, clock: MatchClock(minutes: 10, increment: 0),
+        state.beginMatch(Match(opponent: .bot(rookie), youPlayWhite: true, clock: MatchClock(minutes: 1, increment: 0),
                                colourChoice: .white), tags: ["White": "Me", "Black": "Rookie", "Event": AppState.botEvent])
         state.saveBotGame()
         state.offerDrawToBot()

@@ -39,6 +39,7 @@ extension AppState {
             selected = nil
             return
         }
+        if dragged { holdDropped(from: from, to: to) }
         if position.isPromotion(from: from, to: to) {
             selected = nil
             promotion = (from, to)
@@ -52,7 +53,20 @@ extension AppState {
         play(Square.name(promotion.from) + Square.name(promotion.to) + String(piece), animated: false)
     }
 
-    func cancelPromotion() { promotion = nil }
+    func cancelPromotion() {
+        promotion = nil
+        redrawPieces(animated: true)
+    }
+
+    /// A dragged piece stays where it was let go while the engine confirms the
+    /// move. Without this it snaps home on release and only jumps across when
+    /// the reply lands, which is slow after the app has sat idle.
+    private func holdDropped(from: Int, to: Int) {
+        var board = Dictionary(uniqueKeysWithValues: tracker.pieces.map { ($0.square, $0.code) })
+        guard let code = board.removeValue(forKey: from) else { return }
+        board[to] = code
+        movePieces(to: board, animated: false)
+    }
 
     /// Plays a move from the current node, into the tree (a new variation if
     /// it differs from what follows).
@@ -70,6 +84,7 @@ extension AppState {
                 go(to: id, animated: animated)
             } catch {
                 notice = error.localizedDescription
+                redrawPieces(animated: true)
             }
         }
     }

@@ -94,7 +94,9 @@ extension AppState {
 
     /// A move you played from the puzzle's last position.
     func commitPuzzleMove(_ ply: Ply, after parent: Int, animated: Bool) {
-        guard var session = puzzle, session.phase == .solving, let expected = session.expected else { return }
+        guard var session = puzzle, session.phase == .solving, let expected = session.expected else {
+            return redrawPieces(animated: true)  // a held drop goes back
+        }
         let id = tree.add(ply, after: parent)
         go(to: id, animated: animated)
         // Any mate solves it, as on Lichess: a puzzle can have more than one.

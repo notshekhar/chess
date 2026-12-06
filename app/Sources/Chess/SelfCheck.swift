@@ -10,6 +10,7 @@ enum SelfCheck {
         placementReadsFEN()
         premovesFollowLichess()
         premovesChain()
+        dropsLandAtOnce()
         timeControlsRead()
         trackerSlidesAndCaptures()
         trackerCastles()

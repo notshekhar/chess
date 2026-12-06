@@ -119,4 +119,30 @@ extension SelfCheck {
             check(false, "premoves (\(name)) from \(Square.name(square)): got [\(names(got))], lichess has [\(names(want))]")
         }
     }
+
+    /// A dragged piece lands where it was let go, before the engine replies,
+    /// and a cancelled promotion puts the pawn back.
+    static func dropsLandAtOnce() {
+        let state = AppState.shared
+        let sq = Square.index
+        let fen = "4k3/4P3/8/8/8/8/3P4/4K3 w - - 0 1"
+        state.tree = GameTree(startFen: fen)
+        state.current = GameTree.root
+        state.positions[fen] = PositionInfo(fen: fen, turn: "w", legal: ["d2d4", "e7e8q", "e7e8n"], check: false, status: "", threat: nil)
+        state.tracker = PieceTracker()
+        state.tracker.update(to: placement(of: fen))
+        state.attempt(from: sq("d2"), to: sq("d4"), dragged: true)
+        check(state.tracker.pieces.contains { $0.square == sq("d4") && $0.code == "wP" }
+              && !state.tracker.pieces.contains { $0.square == sq("d2") }, "a dropped piece stays where it was let go")
+        state.tracker.update(to: placement(of: fen))
+        state.attempt(from: sq("e7"), to: sq("e8"), dragged: true)
+        check(state.promotion != nil && state.tracker.pieces.contains { $0.square == sq("e8") && $0.code == "wP" }, "a pawn dropped to promote waits on its square")
+        state.cancelPromotion()
+        check(state.tracker.pieces.contains { $0.square == sq("e7") && $0.code == "wP" },
+              "cancelling the promotion puts the pawn back")
+        state.positions[fen] = nil
+        state.tree = GameTree(startFen: AppState.startFen)
+        state.current = GameTree.root
+        state.tracker = PieceTracker()
+    }
 }

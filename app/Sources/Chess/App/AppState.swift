@@ -188,7 +188,7 @@ final class AppState {
         // animates on its own terms, so stepping never reflows the window.
         // A celebrated move flies on its own timeline instead of sliding.
         let flight = animated ? heroMove(from: current, to: id, pieces: next) : nil
-        withAnimation(animated && flight == nil ? slide : nil) { tracker = next }
+        show(next, sliding: animated && flight == nil ? slide : nil)
         soundForStep(from: current, to: id, flight: flight)
         hero = nil
         celebration = nil
@@ -205,6 +205,27 @@ final class AppState {
         userMarks = []
         inspect(id)
         restartAnalysis()
+    }
+
+    /// Moves the pieces to the shown position: the current node with your
+    /// queued premoves on it (or back, once they're gone).
+    func redrawPieces(animated: Bool) {
+        movePieces(to: shownPlacement(at: current), animated: animated)
+    }
+
+    func movePieces(to board: [Int: String], animated: Bool) {
+        var next = tracker
+        let slide = Self.slide(longest: next.update(to: board))
+        show(next, sliding: animated ? slide : nil)
+    }
+
+    /// Without a slide, pieces jump. That has to beat the window's implicit
+    /// `.animation` modifiers too, or a late engine reply (an idle app's first
+    /// move) can still slide a dropped piece across the board.
+    private func show(_ next: PieceTracker, sliding slide: Animation?) {
+        var transaction = Transaction(animation: slide)
+        transaction.disablesAnimations = slide == nil
+        withTransaction(transaction) { tracker = next }
     }
 
     func back() { if let parent = node.parent { go(to: parent) } }

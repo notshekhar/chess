@@ -41,13 +41,13 @@ extension AppState {
         }
         premoves.append(Premove(from: from, to: to))
         selected = nil
-        redrawPremoves(animated: animated)
+        redrawPieces(animated: animated)
     }
 
     func cancelPremove() {
         guard !premoves.isEmpty else { return }
         premoves = []
-        redrawPremoves(animated: true)
+        redrawPieces(animated: true)
     }
 
     /// When it's your turn: plays the next premove if the position allows
@@ -60,12 +60,5 @@ extension AppState {
         guard current == match?.tip, position.legal.contains(uci) else { return cancelPremove() }
         premoves.removeFirst()
         play(uci, animated: true)
-    }
-
-    /// Moves the pieces to where the premoves put them (or back).
-    private func redrawPremoves(animated: Bool) {
-        var next = tracker
-        let slide = Self.slide(longest: next.update(to: shownPlacement(at: current)))
-        withAnimation(animated ? slide : nil) { tracker = next }
     }
 }

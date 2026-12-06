@@ -97,6 +97,7 @@ extension SelfCheck {
     /// quit with your clock run out while away loses on time; the bot turns
     /// down a draw when the position isn't level.
     private static func botGameComesBackAfterQuitting(_ state: AppState) {
+        guard stockfishRuns(state) else { return print("skipped: a bot game needs Stockfish to move") }
         guard let e4 = engine(state, "play", ["fen": AppState.startFen, "uci": "e2e4"]) else {
             return check(false, "chess-engine plays e2e4")
         }
@@ -124,5 +125,15 @@ extension SelfCheck {
         check(state.tree.mainline.count == 2, "opening it puts the game back: \(state.tree.mainline.count) moves")
         check(spin(until: { state.match?.outcome != nil }, seconds: 3) && state.match?.outcome?.summary.contains("on time") == true,
               "your clock ran on while the app was away: \(state.match?.outcome?.summary ?? "still playing")")
+    }
+
+    /// Stockfish is installed: the release's smoke test has none (users
+    /// install it themselves), so checks that need the bot to move skip
+    /// without it, as the Go engine tests do.
+    private static func stockfishRuns(_ state: AppState) -> Bool {
+        var answered: Bool?
+        Task { answered = (try? await state.client.call("hello", as: Hello.self)) != nil }
+        _ = spin(until: { answered != nil }, seconds: 10)
+        return answered == true
     }
 }

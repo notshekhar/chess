@@ -2,15 +2,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The one window, laid out like loop's desktop app: the top strip across,
-/// then the rail, the games panel, and the board column (players, board,
-/// eval bar) beside the cards column, sized so the board is as big as the
-/// height allows.
+/// then the rail, the games panel, and the page you're on (Pages/), over
+/// which the import and save sheets and the notice toast come and go.
 struct ContentView: View {
     @Environment(AppState.self) private var state
-
-    static let cardsWidth: CGFloat = 340
-    private static let gap: CGFloat = 24
-    private static let playerBars: CGFloat = 2 * (36 + 10)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,14 +15,7 @@ struct ContentView: View {
                 if state.showSidebar {
                     Sidebar().transition(.move(edge: .leading).combined(with: .opacity))
                 }
-                GeometryReader { proxy in
-                    let board = boardSize(in: proxy.size)
-                    HStack(alignment: .top, spacing: Self.gap) {
-                        boardColumn(board)
-                        cardsColumn.frame(width: Self.cardsWidth, height: board + Self.playerBars)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                CurrentPage()
             }
         }
         .background(Theme.page, ignoresSafeAreaEdges: [])
@@ -38,60 +26,10 @@ struct ContentView: View {
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in dropFile(providers) }
         .animation(Theme.snap, value: state.showImport)
         .animation(Theme.snap, value: state.showBotPicker)
-        .animation(Theme.snap, value: state.showPuzzles)
-        .animation(Theme.snap, value: state.showAppearance)
+        .animation(Theme.snap, value: state.page)
         .animation(Theme.snap, value: state.savePrompt == nil)
         .animation(Theme.snap, value: state.notice)
         .preferredColorScheme(.dark)
-    }
-
-    private func boardSize(in size: CGSize) -> CGFloat {
-        let byHeight = size.height - Self.playerBars - 40
-        let byWidth = size.width - Self.cardsWidth - Self.gap - EvalBar.width - 10 - 60
-        return max(320, floor(min(byHeight, byWidth) / 8) * 8)
-    }
-
-    private func boardColumn(_ board: CGFloat) -> some View {
-        VStack(spacing: 10) {
-            PlayerBar(white: state.flipped)
-            HStack(spacing: 10) {
-                BoardView(size: board)
-                    .overlay { PuzzleSolvedCard() }
-                    .overlay {
-                        if let start = state.confetti { Confetti(start: start) }
-                    }
-                    .overlay { GameOverCard() }
-                EvalBar(height: board)
-            }
-            PlayerBar(white: !state.flipped)
-        }
-        .frame(width: board + 10 + EvalBar.width)
-    }
-
-    @ViewBuilder private var cardsColumn: some View {
-        if state.showAppearance {
-            AppearancePanel().transition(.opacity)
-        } else if state.showBotPicker {
-            BotPicker().transition(.opacity)
-        } else if state.showPuzzles {
-            PuzzlePanel().transition(.opacity)
-        } else {
-            analysisCards
-        }
-    }
-
-    private var analysisCards: some View {
-        VStack(spacing: 10) {
-            if let match = state.match { MatchCard(match: match) }
-            EngineCard()
-            if !state.tree.mainline.isEmpty, state.headline != nil || !state.review.nodes.isEmpty {
-                ReviewCard()
-                IdeaCard()
-            }
-            MovesCard()
-            NavBar()
-        }
-        .padding(.vertical, 0)
     }
 
     @ViewBuilder private var importOverlay: some View {
@@ -138,5 +76,22 @@ struct ContentView: View {
             Task { @MainActor in state.open(url) }
         }
         return true
+    }
+}
+
+/// The page `AppState.page` names: the window's one switch between pages.
+private struct CurrentPage: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Group {
+            switch state.page {
+            case .analyse: AnalysePage()
+            case .play: PlayPage()
+            case .puzzles: PuzzlesPage()
+            case .appearance: AppearancePage()
+            }
+        }
+        .transition(.opacity)
     }
 }

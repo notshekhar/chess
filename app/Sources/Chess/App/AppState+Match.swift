@@ -13,9 +13,10 @@ extension AppState {
 
     func openBotPicker() {
         if bots.isEmpty { loadBots() }
-        if showPuzzles { closePuzzles() }
-        closeAppearance()
+        if page == .puzzles { closePuzzles() }
+        editingBoard = nil
         withAnimation(Theme.snap) { showBotPicker = true }
+        turn(to: .play)
     }
 
     func closeBotPicker() { withAnimation(Theme.snap) { showBotPicker = false } }
@@ -35,6 +36,7 @@ extension AppState {
         flipped = !white
         match = Match(bot: bot, youPlayWhite: white, clock: clockChoice, colourChoice: colourChoice)
         showBotPicker = false
+        turn(to: .play)
         watchFlag()
         if !white { botTurn() }
     }

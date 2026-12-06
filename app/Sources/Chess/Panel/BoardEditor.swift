@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Makes or changes a board of your own: a name and four colours (the
 /// squares, and the last-move tint on each), picked from swatches or typed
-/// as hex, with the board drawn live as you go.
+/// as hex. Each change is published as the board being edited, so the
+/// settings preview draws the draft as you go.
 struct BoardEditor: View {
     @Environment(AppState.self) private var state
     let done: () -> Void
@@ -34,8 +35,6 @@ struct BoardEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            BoardSample(theme: board, squares: 6).frame(height: 120)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             NameField(name: $name)
             VStack(spacing: 2) {
                 ForEach(Self.roles.indices, id: \.self) { i in
@@ -55,6 +54,7 @@ struct BoardEditor: View {
                     .disabled(board.label.isEmpty)
             }
         }
+        .onChange(of: board) { state.editingBoard = board }
     }
 }
 

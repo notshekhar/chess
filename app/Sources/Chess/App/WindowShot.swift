@@ -13,7 +13,8 @@ import SwiftUI
 /// the settle time; CHESS_SHOT_LINK=url opens a game link (following it if
 /// live). CHESS_SHOT_PUZZLES opens puzzles; CHESS_SHOT_PUZZLE_SOLVE=n then
 /// plays the next n solution moves, or CHESS_SHOT_PUZZLE_RETRY=n opens the
-/// path's nth played tile again. CHESS_SHOT_TRY_MOVE (with CHESS_SHOT_LINK)
+/// path's nth played tile again; CHESS_SHOT_PUZZLE_OPEN_GAME then opens the
+/// newest save from there. CHESS_SHOT_TRY_MOVE (with CHESS_SHOT_LINK)
 /// tries a move at a live game's end. CHESS_SHOT_QUICK=path also draws the
 /// menu bar's board to that file; CHESS_SHOT_ENDING=win|draw|resign plays a bot
 /// game's won or drawn ending before the settle time; CHESS_SHOT_REPLY=uci (with
@@ -139,6 +140,12 @@ enum WindowShot {
                     state.retryPuzzle(id)
                     await waitFor { state.puzzle?.puzzle.id == id && state.puzzle?.phase == .solving }
                 }
+                // CHESS_SHOT_PUZZLE_OPEN_GAME then opens the newest save, as a sidebar click does.
+                if env["CHESS_SHOT_PUZZLE_OPEN_GAME"] != nil, let row = state.savedGames.first {
+                    state.openSaved(row)
+                    try? await Task.sleep(for: .milliseconds(400))
+                    FileHandle.standardError.write(Data("chess shot: opened a game from Puzzles · page \(state.page) · puzzle \(state.puzzle != nil)\n".utf8))
+                }
                 for _ in 0..<(env["CHESS_SHOT_PUZZLE_SOLVE"].flatMap(Int.init) ?? 0) {
                     guard let session = state.puzzle, let uci = session.expected else { break }
                     state.play(uci)
@@ -163,7 +170,7 @@ enum WindowShot {
             if let name = env["CHESS_SHOT_SAVE"] { state.saveGame(named: name) }
             if let quick = env["CHESS_SHOT_QUICK"] { _ = saveQuickBoard(state, to: URL(fileURLWithPath: quick)) }
             let saved = save(to: URL(fileURLWithPath: out))
-            FileHandle.standardError.write(Data("chess shot: \(saved ? out : "failed") · engine \(state.engineName ?? state.engineProblem ?? "-") · plies \(state.tree.mainline.count) · reviewed \(state.review.verdicts.count) · stored searches \(state.live.finished.count) · depth \(state.liveDepth.map(String.init) ?? "-") · nodes \(state.live.analysis?.nodes ?? 0)\(matchLine(state)) · following \(state.following != nil) · mainline \(state.tree.mainline.count) · on variation \(!state.tree.mainline.contains(state.current) && state.current != GameTree.root) · unseen \(state.unseenMoves)\n".utf8))
+            FileHandle.standardError.write(Data("chess shot: \(saved ? out : "failed") · engine \(state.engineName ?? state.engineProblem ?? "-") · plies \(state.tree.mainline.count) · reviewed \(state.review.verdicts.count) · stored searches \(state.live.finished.count) · depth \(state.liveDepth.map(String.init) ?? "-") · nodes \(state.live.analysis?.nodes ?? 0)\(matchLine(state)) · page \(state.page) · puzzle \(state.puzzle?.puzzle.id ?? "-") · following \(state.following != nil) · mainline \(state.tree.mainline.count) · on variation \(!state.tree.mainline.contains(state.current) && state.current != GameTree.root) · unseen \(state.unseenMoves)\n".utf8))
             state.evalBarOnly = barBefore
             (state.botChoice, state.clockChoice, state.colourChoice) = botBefore
             (state.theme, state.pieceSet, state.soundSet) = looksBefore

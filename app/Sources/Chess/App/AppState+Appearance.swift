@@ -26,12 +26,15 @@ extension AppState {
         soundSets = [.builtIn] + appearance.soundSets()
     }
 
-    func openAppearance() { withAnimation(Theme.snap) { showAppearance = true } }
+    func openAppearance() {
+        if page != .appearance { pageBeforeAppearance = page }
+        turn(to: .appearance)
+    }
+
+    /// Back to the page you came from.
     func closeAppearance() {
-        withAnimation(Theme.snap) {
-            showAppearance = false
-            editingBoard = nil
-        }
+        editingBoard = nil
+        if page == .appearance { turn(to: pageBeforeAppearance) }
     }
 
     // MARK: Boards

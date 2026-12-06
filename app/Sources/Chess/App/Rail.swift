@@ -1,65 +1,5 @@
 import SwiftUI
 
-/// The places the app has, one per rail button; Appearance sits at the rail's foot.
-enum Destination {
-    case analyse, play, puzzles, appearance
-
-    /// The places at the top of the rail.
-    static let places: [Destination] = [.analyse, .play, .puzzles]
-
-    var title: String {
-        switch self {
-        case .analyse: "Analyse"
-        case .play: "Play a bot"
-        case .puzzles: "Puzzles"
-        case .appearance: "Appearance"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .analyse: "checkerboard.rectangle"
-        case .play: "cpu"
-        case .puzzles: "puzzlepiece"
-        case .appearance: "paintpalette"
-        }
-    }
-
-    var keys: String {
-        switch self {
-        case .analyse: "⌘1"
-        case .play: "⌘2"
-        case .puzzles: "⌘3"
-        case .appearance: "⌘,"
-        }
-    }
-}
-
-extension AppState {
-    /// Where the window is: what the column beside the board shows.
-    var destination: Destination {
-        if showAppearance { return .appearance }
-        if showPuzzles { return .puzzles }
-        if showBotPicker || match != nil { return .play }
-        return .analyse
-    }
-
-    func open(_ place: Destination) {
-        switch place {
-        case .analyse:
-            closeAppearance()
-            closeBotPicker()
-            if showPuzzles { closePuzzles() }
-        case .play:
-            if match == nil || showPuzzles || showAppearance { openBotPicker() } else { closeBotPicker() }
-        case .puzzles:
-            openPuzzles()
-        case .appearance:
-            if showAppearance { closeAppearance() } else { openAppearance() }
-        }
-    }
-}
-
 /// The window's icon rail, as in loop's desktop app: the places you go down
 /// the left edge, settings at the foot. The games list sits beside it.
 struct Rail: View {
@@ -68,8 +8,8 @@ struct Rail: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ForEach(Destination.places, id: \.self) { place in
-                RailButton(symbol: place.symbol, help: "\(place.title) (\(place.keys))", active: state.destination == place) {
+            ForEach(Page.places, id: \.self) { place in
+                RailButton(symbol: place.symbol, help: "\(place.title) (\(place.keys))", active: state.page == place) {
                     state.open(place)
                 }
             }
@@ -115,8 +55,8 @@ private struct AppearanceButton: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        let place = Destination.appearance
-        RailButton(symbol: place.symbol, help: "\(place.title) (\(place.keys))", active: state.destination == place) {
+        let place = Page.appearance
+        RailButton(symbol: place.symbol, help: "\(place.title) (\(place.keys))", active: state.page == place) {
             state.open(place)
         }
     }

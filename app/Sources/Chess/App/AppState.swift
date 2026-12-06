@@ -46,10 +46,13 @@ final class AppState {
     var userMarks: Set<Int> = []
     var flipped = false
 
+    // Which page the window shows (Page.swift), and where Appearance goes back to.
+    var page = Page.analyse
+    var pageBeforeAppearance = Page.analyse
+
     // Appearance: the board, pieces and sounds in use, and every one to pick
     // from (AppState+Appearance). Your own live under ~/.chess.
     @ObservationIgnored let appearance = AppearanceStore()
-    var showAppearance = false
     /// The board being made or changed in the Appearance panel; nil while its lists show.
     var editingBoard: BoardTheme?
     var customBoards: [BoardTheme] = []
@@ -80,6 +83,7 @@ final class AppState {
     }
     /// Your queued premoves, played in order (AppState+Premove).
     var premoves: [Premove] = []
+    /// The Play page shows the bot picker (it always does before a game).
     var showBotPicker = false
     @ObservationIgnored var engineBeforeMatch = false
     var botChoice = UserDefaults.standard.string(forKey: "botLevel") ?? "club" {
@@ -94,7 +98,6 @@ final class AppState {
 
     // Puzzles.
     var puzzle: PuzzleSession?
-    var showPuzzles = false
     var puzzleProgress = PuzzleProgress()
     var puzzleTheme = UserDefaults.standard.string(forKey: "puzzleTheme") ?? "" {
         didSet { UserDefaults.standard.set(puzzleTheme, forKey: "puzzleTheme") }

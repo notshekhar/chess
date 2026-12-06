@@ -162,11 +162,12 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   castling, trades, material won, new attacks, saving a piece, or for a
   mistake what it loses and what was better, shown as a green arrow). Worked
   out from the board and Stockfish's lines in `internal/review/ideas.go`.
-- **Appearance** (**⌘,**, the palette at the rail's foot or under the
-  board): board colours, pieces and sounds in one place, plus the sound,
-  engine and eval-bar switches. Each list has a **+** for your own:
+- **Appearance** (**⌘,**, the palette at the rail's foot) is its own page:
+  board colours, pieces and sounds in a column on the left, plus the sound,
+  engine and eval-bar switches, and on the right a big preview board in
+  what you've picked, with buttons to hear each sound. Each list has a **+** for your own:
   - a **board**: a name and four colours (light and dark squares, the
-    last-move tint on each), from swatches or typed as hex, drawn live;
+    last-move tint on each), from swatches or typed as hex, drawn live on the preview;
   - **pieces**: a folder of twelve images named `wK wQ wR wB wN wP bK bQ bR
     bB bN bP` (.svg or .png); all twelve are needed;
   - **sounds**: a folder with any of `move capture castle check checkmate

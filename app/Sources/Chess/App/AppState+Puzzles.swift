@@ -11,31 +11,31 @@ extension AppState {
     static let puzzleTakeBackDelay: Duration = .milliseconds(700)
 
     func openPuzzles() {
-        closeBotPicker()
-        closeAppearance()
+        showBotPicker = false
+        editingBoard = nil
         refreshPuzzleProgress()
-        withAnimation(Theme.snap) { showPuzzles = true }
+        turn(to: .puzzles)
         if puzzle == nil { nextPuzzle() }
     }
 
     /// Back to the analysis cards, with the puzzle's position still on the board.
     func closePuzzles() {
-        withAnimation(Theme.snap) { showPuzzles = false }
+        turn(to: .analyse)
         if let session = puzzle, !session.isOver { puzzle = nil }
         restoreEngineAfterPuzzle()
     }
 
     /// Another game is coming onto the board: the puzzle and its panel go.
     func leavePuzzles() {
-        guard puzzle != nil || showPuzzles else { return }
+        guard puzzle != nil || page == .puzzles else { return }
         puzzle = nil
-        showPuzzles = false
+        if page == .puzzles { page = .analyse }
         restoreEngineAfterPuzzle()
     }
 
     /// Leaves the panel to analyse the finished puzzle with the engine.
     func analysePuzzle() {
-        withAnimation(Theme.snap) { showPuzzles = false }
+        turn(to: .analyse)
         restoreEngineAfterPuzzle()
         startReview()
     }
@@ -71,7 +71,10 @@ extension AppState {
     private func fetchPuzzle(_ method: String, _ params: [String: Any], retry: Bool = false) {
         Task {
             do {
-                start(try await client.call(method, params, as: Puzzle.self), retry: retry)
+                let next = try await client.call(method, params, as: Puzzle.self)
+                // Left Puzzles while it was on its way (opened a game, say): it isn't wanted now.
+                guard page == .puzzles else { return }
+                start(next, retry: retry)
             } catch {
                 notice = error.localizedDescription
             }

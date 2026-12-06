@@ -82,7 +82,7 @@ struct QuickBoard: View {
     /// The window's places, each opening the window there.
     private var places: some View {
         HStack(spacing: 6) {
-            ForEach([Destination.play, .puzzles], id: \.self) { place in
+            ForEach([Page.play, .puzzles], id: \.self) { place in
                 Button {
                     MainWindow.show(state)
                     state.open(place)

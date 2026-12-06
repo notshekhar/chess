@@ -52,6 +52,7 @@ extension AppState {
             notice = "Couldn't open that saved game."
             return
         }
+        showAnalysis()
         restore(saved, gameID: row.id)
         unseenMoves[row.id] = nil
         savedID = row.id

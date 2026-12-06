@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Under the cards, two pills like the site's: board tools (flip, colours,
-/// sound) on the left; start, back, forward and end on the right.
+/// Under the cards, two pills like the site's: board tools (flip and sound)
+/// on the left; start, back, forward and end on the right.
 struct NavBar: View {
     @Environment(AppState.self) private var state
 
@@ -10,8 +10,6 @@ struct NavBar: View {
             Pill {
                 Button { state.flip() } label: { Image(systemName: "arrow.up.arrow.down") }
                     .buttonStyle(PillButtonStyle()).help("Flip board (F)")
-                Button { state.open(.appearance) } label: { Image(systemName: "paintpalette.fill") }
-                    .buttonStyle(PillButtonStyle()).help("Board, pieces and sounds (⌘,)")
                 Button { state.toggleSound() } label: { Image(systemName: state.soundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill") }
                     .buttonStyle(PillButtonStyle()).help(state.soundEnabled ? "Mute sounds (M)" : "Unmute sounds (M)")
             }

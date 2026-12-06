@@ -24,7 +24,7 @@ struct TopBar: View {
             }
             Spacer(minLength: 12)
             HStack(spacing: 8) {
-                if state.shownGame == nil { SaveButton() }
+                if state.shownGame == nil, state.page != .appearance { SaveButton() }
                 EnginePill()
             }
         }
@@ -46,16 +46,21 @@ private struct Breadcrumb: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(state.destination.title).foregroundStyle(Theme.dim)
-            Text("/").foregroundStyle(Theme.faint)
-            Text(state.boardTitle).foregroundStyle(Theme.text).fontWeight(.semibold)
-            if let detail = state.boardDetail {
+            Text(state.page.title).foregroundStyle(onBoard ? Theme.dim : Theme.text)
+            // Settings has no game on screen, so it names only itself.
+            if onBoard {
+                Text("/").foregroundStyle(Theme.faint)
+                Text(state.boardTitle).foregroundStyle(Theme.text).fontWeight(.semibold)
+            }
+            if onBoard, let detail = state.boardDetail {
                 Text(detail).font(Theme.ui(12)).foregroundStyle(Theme.faint).padding(.leading, 4)
             }
         }
         .font(Theme.ui(13.5, .medium))
         .lineLimit(1)
     }
+
+    private var onBoard: Bool { state.page != .appearance }
 }
 
 extension AppState {

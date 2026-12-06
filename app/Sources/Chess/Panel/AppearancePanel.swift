@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Appearance, in place of the cards beside the board (⌘,): the board
-/// colours, the pieces and the sounds — built-in first, then yours, each with
-/// a "+" to add one — and the general switches.
+/// The settings column (⌘,): the board colours, the pieces and the sounds —
+/// built-in first, then yours, each with a "+" to add one — and the general
+/// switches. The preview beside it (SettingsPreview) shows what's picked.
 struct AppearancePanel: View {
     @Environment(AppState.self) private var state
 
@@ -41,7 +41,8 @@ struct AppearancePanel: View {
 
     private var title: String {
         guard let board = state.editingBoard else { return "Appearance" }
-        return board.label.isEmpty ? "New board" : "Edit \(board.label)"
+        // The draft's name changes as you type, so ask whether it was saved before.
+        return state.boardThemes.contains { $0.id == board.id } ? "Edit board" : "New board"
     }
 }
 
@@ -158,7 +159,6 @@ private struct SoundSection: View {
             VStack(spacing: 1) {
                 ForEach(state.soundSets) { set in SoundRow(set: set) }
             }
-            SoundPreviewRow()
             Hint("Name files move, capture, castle, check, checkmate, promotion, game-start or low-on-time (.wav .mp3 .m4a .aiff .caf); any left out stay the built-in ones. Brilliant and great-move sounds always stay the same.")
         }
     }
@@ -191,29 +191,6 @@ private struct SoundRow: View {
     }
 }
 
-/// Small play buttons for the sounds a set may replace, to hear the set in use.
-private struct SoundPreviewRow: View {
-    @Environment(AppState.self) private var state
-
-    var body: some View {
-        FlowRow(spacing: 4) {
-            ForEach(Sound.replaceable, id: \.self) { sound in
-                Button { state.previewSounds(sound) } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "play.fill").font(.system(size: 7))
-                        Text(sound.title)
-                    }
-                    .font(Theme.ui(10.5, .medium))
-                    .foregroundStyle(Theme.dim)
-                    .padding(.horizontal, 7).frame(height: 20)
-                    .background(Capsule().fill(Theme.well))
-                }
-                .buttonStyle(.plain).pointerCursor()
-            }
-        }
-    }
-}
-
 private struct GeneralSection: View {
     @Environment(AppState.self) private var state
 
@@ -241,40 +218,5 @@ private struct Hint: View {
 
     var body: some View {
         Text(text).font(Theme.ui(10.5)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// Lays its children out left to right, wrapping onto new lines.
-private struct FlowRow: Layout {
-    var spacing: CGFloat = 4
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = arrange(subviews, width: proposal.width ?? .infinity)
-        return CGSize(width: proposal.width ?? rows.width, height: rows.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let rows = arrange(subviews, width: bounds.width)
-        for (subview, point) in zip(subviews, rows.points) {
-            subview.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
-        }
-    }
-
-    private func arrange(_ subviews: Subviews, width: CGFloat) -> (points: [CGPoint], width: CGFloat, height: CGFloat) {
-        var points: [CGPoint] = []
-        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width {
-                x = 0
-                y += line + spacing
-                line = 0
-            }
-            points.append(CGPoint(x: x, y: y))
-            x += size.width + spacing
-            widest = max(widest, x - spacing)
-            line = max(line, size.height)
-        }
-        return (points, widest, y + line)
     }
 }

@@ -22,6 +22,7 @@ enum SelfCheck {
         liveClocksRunBetweenMoves()
         liveGamesKeepTheirMainline()
         endingsStampTheLastMove()
+        pagesFollowWhatYouOpen()
         capturesCount()
         soundsFollowTheSite()
         flightsFollowTheSite()
@@ -243,6 +244,41 @@ enum SelfCheck {
         check(state.celebration?.to == Square.index("e1"), "jumping to the end stamps it too")
         state.celebration = nil
         state.present(LoadedGame(tags: [:], startFen: AppState.startFen, plies: [], result: "*"))
+    }
+
+    /// The window shows one page at a time: opening a game while on Puzzles
+    /// takes you to Analyse and ends the puzzle; Appearance goes back to the
+    /// page you came from; Play opens on the bot picker.
+    static func pagesFollowWhatYouOpen() {
+        let state = AppState.shared
+        // Opening a saved game from the list, against a temp store, never ~/.chess.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chess-pages-\(UUID().uuidString)")
+        setenv("CHESS_HOME", folder.path, 1)
+        defer {
+            unsetenv("CHESS_HOME")
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let saved = SavedGame(startFen: AppState.startFen, entries: [], current: GameTree.root, tags: [:], result: "*",
+                              flipped: false, review: nil, analyses: nil, thinkTimes: nil)
+        guard let id = try? state.store.save(saved, title: "A game", moves: 0, id: nil),
+              let row = ((try? state.store.list()) ?? []).first(where: { $0.id == id }) else { return check(false, "temp store saves") }
+        state.page = .puzzles
+        state.puzzle = PuzzleSession(puzzle: Puzzle(id: "p", fen: AppState.startFen, moves: ["e2e4"], rating: 1500, themes: []))
+        state.openSaved(row)
+        check(state.page == .analyse && state.puzzle == nil && state.savedID == id,
+              "opening a saved game on Puzzles shows it on Analyse: \(state.page)")
+        state.savedID = nil
+        state.savedTitle = nil
+        state.page = .play
+        state.open(.appearance)
+        check(state.page == .appearance, "Appearance opens")
+        state.open(.appearance)
+        check(state.page == .play, "closing Appearance goes back to Play")
+        state.page = .analyse
+        state.open(.play)
+        check(state.page == .play && state.showBotPicker, "Play opens on the bot picker")
+        state.showBotPicker = false
+        state.page = .analyse
     }
 
     static func lookingBackKeepsTheGameLive() {

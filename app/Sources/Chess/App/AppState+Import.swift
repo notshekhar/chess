@@ -63,7 +63,7 @@ extension AppState {
 
     /// Shows a game in place of whatever was on the board, ending a puzzle.
     private func show(_ game: LoadedGame) {
-        leavePuzzles()
+        showAnalysis()
         present(game)
         soundForNewGame()
         startReview()

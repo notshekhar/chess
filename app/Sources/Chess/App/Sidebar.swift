@@ -1,13 +1,13 @@
 import SwiftUI
 
 /// The games panel beside the rail (⌘B), as in loop's desktop app: its
-/// title, the ways a game starts or comes in as plain rows, then every saved
-/// game with its age. Clicking a game opens it exactly as it was saved.
+/// title, the ways a game starts or comes in as plain rows, then one list of
+/// games under a scope menu (all, saved or bot games) with each game's age.
+/// Clicking a game opens it exactly as it was saved.
 struct Sidebar: View {
     @Environment(AppState.self) private var state
     @State private var filter = ""
-    @AppStorage("savedCollapsed") private var savedCollapsed = false
-    @AppStorage("botGamesCollapsed") private var botCollapsed = false
+    @AppStorage("gameScope") private var scope = GameScope.saved
     static let width: CGFloat = 256
 
     var body: some View {
@@ -15,21 +15,10 @@ struct Sidebar: View {
             Text("Chess").font(Theme.ui(17, .semibold)).foregroundStyle(Theme.text)
                 .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 12)
             actions.padding(.horizontal, 8)
-            FilterField(text: $filter).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 8)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    section("SAVED", rows: state.savedGames, collapsed: $savedCollapsed,
-                            empty: "Press Save (⌘S) on any game to keep it here, analysis and all.") { row in
-                        GameItem(row: row, isOpen: state.savedID == row.id, mark: .result(row.result)) { state.openSaved(row) }
-                    }
-                    section("BOT GAMES", rows: state.botGames, collapsed: $botCollapsed,
-                            empty: "Games against a bot land here when they end, reviewed.") { row in
-                        GameItem(row: row, isOpen: state.historyID == row.id, mark: .outcome(row.title)) { state.openBotGame(row) }
-                    }
-                }
-                .padding(.bottom, 12)
-            }
-            .scrollIndicators(.never)
+            GameScopeMenu(scope: $scope).padding(.horizontal, 8).padding(.top, 14)
+            FilterField(text: $filter).padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
+            ScrollView { list.padding(.bottom, 12) }
+                .scrollIndicators(.never)
         }
         .frame(width: Self.width)
         .frame(maxHeight: .infinity)
@@ -46,43 +35,39 @@ struct Sidebar: View {
         }
     }
 
-    /// A collapsible list: its name and count, then its games (filtered) or a hint when it has none.
-    private func section(_ title: String, rows: [SavedGameRow], collapsed: Binding<Bool>, empty: String,
-                         @ViewBuilder item: @escaping (SavedGameRow) -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(Theme.snap) { collapsed.wrappedValue.toggle() } } label: {
-                HStack(spacing: 6) {
-                    Text(title).font(Theme.caps(10)).tracking(0.8)
-                    Text("\(rows.count)").font(Theme.ui(10.5, .semibold).monospacedDigit())
-                    Spacer()
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-                        .rotationEffect(.degrees(collapsed.wrappedValue ? -90 : 0))
-                }
-                .foregroundStyle(Theme.faint)
-                .padding(.horizontal, 18).frame(height: 26)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if !collapsed.wrappedValue {
-                let shown = matching(rows)
-                if rows.isEmpty {
-                    Text(empty).font(Theme.ui(11.5)).foregroundStyle(Theme.faint)
-                        .padding(.horizontal, 18).padding(.top, 2).padding(.bottom, 8)
-                } else if shown.isEmpty {
-                    Text("No matches").font(Theme.ui(11.5)).foregroundStyle(Theme.faint)
-                        .padding(.horizontal, 18).padding(.bottom, 8)
-                } else {
-                    LazyVStack(spacing: 1) { ForEach(shown) { item($0) } }
-                        .padding(.horizontal, 8).padding(.bottom, 8)
-                }
-            }
+    /// The scope's games (filtered), or a hint when it has none.
+    @ViewBuilder private var list: some View {
+        let games = state.games(in: scope)
+        let shown = matching(games)
+        if games.isEmpty {
+            hint(scope.empty)
+        } else if shown.isEmpty {
+            hint("No matches")
+        } else {
+            LazyVStack(spacing: 1) { ForEach(shown) { item($0) } }
+                .padding(.horizontal, 8)
         }
     }
 
-    private func matching(_ rows: [SavedGameRow]) -> [SavedGameRow] {
+    /// A save shows who won; a bot game how you did, and opens as history.
+    private func item(_ game: ListedGame) -> some View {
+        switch game.kind {
+        case .saved:
+            GameItem(row: game.row, isOpen: state.savedID == game.id, mark: .result(game.row.result)) { state.openSaved(game.row) }
+        case .bot:
+            GameItem(row: game.row, isOpen: state.historyID == game.id, mark: .outcome(game.row.title)) { state.openBotGame(game.row) }
+        }
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(Theme.ui(11.5)).foregroundStyle(Theme.faint)
+            .padding(.horizontal, 18).padding(.top, 4)
+    }
+
+    private func matching(_ games: [ListedGame]) -> [ListedGame] {
         let words = filter.lowercased().split(separator: " ")
-        guard !words.isEmpty else { return rows }
-        return rows.filter { row in words.allSatisfy { row.title.lowercased().contains($0) } }
+        guard !words.isEmpty else { return games }
+        return games.filter { game in words.allSatisfy { game.row.title.lowercased().contains($0) } }
     }
 }
 

@@ -108,8 +108,10 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   engine search so far. Reopening shows it all at once; Stockfish only runs
   on positions it hasn't searched (new lines), or for more depth or lines
   than were stored. Saving again updates the same game (under the name you give).
-  The games panel (**⌘B** to show or hide) lists every saved game, with a
-  filter; click one to reopen it, right-click to delete.
+  The games panel (**⌘B** to show or hide) lists your games under a scope
+  menu, as loop's desktop scopes threads to a project: **All games**,
+  **Saved games** or **Bot games**, each with its count, newest first, with
+  a filter; click one to reopen it, right-click to delete.
 - **Menu bar**: the knight opens a quick board on the same game, with both
   clocks and the engine's view; New game, open the window and Quit at the
   top; one box for a PGN, FEN or chess.com/Lichess link (Return loads it,

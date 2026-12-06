@@ -56,7 +56,10 @@ extension AppState {
         if !yours { match.botMoves += 1 }
         self.match = match
         go(to: id, animated: animated)
-        if case .person = match.opponent { localMovePlayed(id, yours: yours) }
+        switch match.opponent {
+        case .person: localMovePlayed(id, yours: yours)
+        case .bot: saveBotGame()
+        }
         afterMatchMove(id)
     }
 

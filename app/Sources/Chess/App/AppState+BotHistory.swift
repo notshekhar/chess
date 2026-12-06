@@ -4,23 +4,26 @@ import SwiftUI
 /// save: written when the game ends, and again once its review is done, so
 /// reopening one shows the full analysis without running Stockfish again.
 extension AppState {
-    /// Keeps the game that just ended.
+    /// Keeps the game that just ended, in the row it was saved to as it was played.
     func recordBotGame() {
         guard let match, let outcome = match.outcome else { return }
         do {
             historyID = try store.save(snapshot, title: Self.historyTitle(outcome.summary, opponent: match.opponent.name),
-                                       moves: tree.mainline.count, id: nil, kind: .bot)
+                                       moves: tree.mainline.count, id: historyID, kind: .bot)
         } catch {
             notice = error.localizedDescription
         }
         refreshSaved()
     }
 
-    /// A finished bot game opens on Play, unless a game is being played there.
+    /// A bot game opens on Play: a finished one to look at, an unfinished one
+    /// to play on; not while another game is being played there.
     func openBotGame(_ row: SavedGameRow) {
         guard match(on: .play)?.isRunning != true else { return notice = "Finish the game on Play first." }
         showBotPicker = false
-        openHistory(row, on: .play)
+        guard row.result == "*" else { return openHistory(row, on: .play) }
+        turn(to: .play)
+        resumeBotGame(row)
     }
 
     func dismissGameOverCard() { match?.cardDismissed = true }

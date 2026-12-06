@@ -98,8 +98,14 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   Play never shows the engine, eval bar or review (turn on **Eval bar** in
   the engine card, or ⇧⌘B, to keep just the bar moving on Analyse with the
   engine off: Stockfish searches one line quietly, no lines or arrows;
-  never during an unsolved puzzle). Resign, Rematch, or pick another bot
-  from the card beside the board. Winning
+  never during an unsolved puzzle). **Draw** offers the bot a draw, once a
+  move: it takes it only when Stockfish scores the position 0.0 (under 5
+  centipawns either way, `bot.AcceptsDraw`). Resign, Rematch, or pick
+  another bot from the card beside the board. A bot game is on Play's list
+  from its first move and saved after every move: quit and it's back on
+  Play's board at the next launch. On your move your clock ran on while the
+  app was closed (so you may have lost on time); on the bot's, its clock
+  waited and it thinks again. Winning
   throws confetti over the board with the trackpad rumble; a draw gets the effect in
   grey and a DRAW stamp that settles with a wobble. When it ends, a card on the board says how, and the
   game is kept in Play's **Bot games** list ("Won vs Club", a green, red or
@@ -334,6 +340,7 @@ CHESS_SHOT=/tmp/shot.png CHESS_SHOT_PGN=game.pgn CHESS_SHOT_PLY=20 \
 # CHESS_SHOT_PUZZLES=1 [CHESS_SHOT_PUZZLE_SOLVE=n] [CHESS_SHOT_PUZZLE_RETRY=n] opens puzzles (plays n solution moves; opens played tile n again);
 # CHESS_SHOT_LINE_ARROWS=1 turns on every line's arrow for the shot.
 # CHESS_SHOT_OPEN=<title words> opens that saved game; the log line ends with both clocks.
+# CHESS_SHOT_REVIEW_BOT=<title words> opens that bot game on Play and presses Review.
 # CHESS_SHOT_QUICK=/tmp/quick.png also draws the menu bar app, on CHESS_SHOT_MENU_TAB=games|board|puzzles;
 # CHESS_SHOT_MENU_GAME=1 opens the newest save on its board.
 # CHESS_SHOT_SETTINGS=list|edit|custom|engine|review|general opens Settings, or that section (point CHESS_HOME at a temp folder).

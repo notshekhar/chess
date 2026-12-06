@@ -8,6 +8,12 @@ struct BotLevel: Codable, Identifiable, Hashable {
     let blurb: String
 }
 
+/// The bot's answer to a draw offer, and the score it judged by.
+struct BotDrawAnswer: Codable {
+    let accepts: Bool
+    let score: Int
+}
+
 /// The bot's answer: its move, and how long to let its clock run before playing it.
 struct BotMove: Codable {
     let uci: String
@@ -37,7 +43,7 @@ struct MatchClock: Hashable, Codable {
 }
 
 /// Which side you take; random picks when the game starts.
-enum PlayColour: String, CaseIterable, Hashable {
+enum PlayColour: String, CaseIterable, Hashable, Codable {
     case white, random, black
 }
 
@@ -74,6 +80,8 @@ struct Match: Equatable {
     /// The last move of the game; you can look back, but only move from here.
     var tip = GameTree.root
     var botMoves = 0
+    /// The move a draw was offered to the bot at: once a move, as on the sites.
+    var drawOfferedAt: Int?
     var outcome: Outcome?
     /// The game-over card was closed (or Review chosen).
     var cardDismissed = false

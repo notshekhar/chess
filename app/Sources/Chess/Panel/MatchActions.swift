@@ -9,7 +9,7 @@ struct MatchActions: View {
 
     var body: some View {
         if match.isRunning {
-            if state.localSession?.drawOffer == .byThem {
+            if match.bot == nil, state.localSession?.drawOffer == .byThem {
                 drawAnswer
             } else {
                 running
@@ -30,7 +30,12 @@ struct MatchActions: View {
 
     private var running: some View {
         HStack(spacing: 6) {
-            if state.localSession != nil {
+            if match.bot != nil {
+                Button { state.offerDrawToBot() } label: { Label("Draw", systemImage: "equal") }
+                    .buttonStyle(FlatButtonStyle())
+                    .disabled(match.drawOfferedAt == match.tip)
+                    .help("Offer \(match.opponent.name) a draw: it takes one only when the position is level (0.0)")
+            } else {
                 if state.canAbortLocalGame {
                     Button { state.abortLocalGame() } label: { Label("Abort", systemImage: "xmark.circle") }
                         .buttonStyle(FlatButtonStyle()).help("End the game with no result")
@@ -46,7 +51,7 @@ struct MatchActions: View {
                 }
             }
             Spacer(minLength: 0)
-            if state.localSession?.split != true { ResignButton() }
+            if match.bot != nil || state.localSession?.split != true { ResignButton() }
         }
         .labelStyle(.titleAndIcon)
     }

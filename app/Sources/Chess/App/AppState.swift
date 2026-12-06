@@ -73,7 +73,7 @@ final class AppState {
     var settingsSection = SettingsSection.appearance
     /// Whose board the properties above hold: the page shown, or the last
     /// board page before Settings. The other pages' boards wait here (BoardSlot).
-    @ObservationIgnored var boardPage = Page.analyse
+    var boardPage = Page.analyse
     var parkedBoards: [Page: BoardSlot] = [:]
     /// A parked board is swapped in for a moment (onBoard): no search starts for it.
     @ObservationIgnored var workingOffscreen = false
@@ -239,6 +239,7 @@ final class AppState {
             do {
                 engineName = try await client.call("hello", as: Hello.self).engine
                 loadBots()
+                resumeUnfinishedBotGame()
             } catch {
                 engineProblem = error.localizedDescription
             }

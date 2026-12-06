@@ -73,7 +73,7 @@ func (s *Server) Serve(r io.Reader) error {
 
 // slow methods wait on the network or a bot's search, so they answer from their own goroutine
 // and never hold up the board's requests behind them.
-var slow = map[string]bool{"chesscomGames": true, "gameByLink": true, "lichessGames": true, "botMove": true}
+var slow = map[string]bool{"chesscomGames": true, "gameByLink": true, "lichessGames": true, "botMove": true, "botDraw": true}
 
 func (s *Server) answer(req request) {
 	result, err := s.dispatch(req)
@@ -133,6 +133,8 @@ func (s *Server) dispatch(req request) (any, error) {
 		return bot.Levels, nil
 	case "botMove":
 		return decodeAnd(req.Params, s.botMove)
+	case "botDraw":
+		return decodeAnd(req.Params, s.botDraw)
 	case "puzzleNext":
 		return decodeAnd(req.Params, nextPuzzle)
 	case "puzzleDaily":

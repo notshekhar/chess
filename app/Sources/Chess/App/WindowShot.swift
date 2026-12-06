@@ -140,6 +140,11 @@ enum WindowShot {
             if let words = env["CHESS_SHOT_OPEN"], let row = state.savedGames.first(where: { $0.title.contains(words) }) {
                 state.openSaved(row)
             }
+            // CHESS_SHOT_REVIEW_BOT=<title words> opens that bot game on Play and presses Review.
+            if let words = env["CHESS_SHOT_REVIEW_BOT"], let row = state.botGames.first(where: { $0.title.contains(words) }) {
+                state.openBotGame(row)
+                state.reviewInGames()
+            }
             if env["CHESS_SHOT_PUZZLES"] != nil {
                 state.openPuzzles()
                 await waitFor { state.puzzle?.phase == .solving }

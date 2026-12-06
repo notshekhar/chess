@@ -80,10 +80,11 @@ extension AppState {
         turn(to: .analyse)
     }
 
-    /// Changes page with the window's page transition.
+    /// Changes page, the page's own board coming with it.
     func turn(to next: Page) {
         guard page != next else { return }
         showBoard(of: next)
-        withAnimation(Theme.snap) { page = next }
+        // No crossfade: the board under the old page has already changed.
+        page = next
     }
 }

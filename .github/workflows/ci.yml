@@ -37,6 +37,8 @@ jobs:
 
             - name: App build and self-check
               run: |
+                  # The self-check plays a network game through chess-engine, found at bin/.
+                  go build -o bin/chess-engine ./cmd/chess-engine
                   cd app
                   swift build
                   .build/debug/Chess --selfcheck

@@ -27,6 +27,7 @@ extension AppState {
         turn(to: .play)
         beginMatch(Match(opponent: .bot(bot), youPlayWhite: white, clock: clockChoice, colourChoice: colourChoice),
                    tags: botTags(bot: bot, youPlayWhite: white))
+        saveBotGame()
         showBotPicker = false
         if !white { botTurn() }
     }
@@ -61,6 +62,26 @@ extension AppState {
                 onBoard(.play) { if stillWaiting(on: parent) { commitMatchMove(ply, after: parent) } }
             } catch {
                 notice = "The bot couldn't move: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Offers the bot a draw; it takes it only when the position is level
+    /// (bot.AcceptsDraw in chess-engine), and an offer stands for one move.
+    func offerDrawToBot() {
+        guard let match, match.isRunning, match.bot != nil, match.drawOfferedAt != match.tip else { return }
+        self.match?.drawOfferedAt = match.tip
+        let fen = tree[match.tip].fen, tip = match.tip, name = match.opponent.name
+        Task {
+            let answer = try? await client.call("botDraw", ["fen": fen], as: BotDrawAnswer.self)
+            onBoard(.play) {
+                // The bot moved meanwhile: that answered it, as on the sites.
+                guard self.match?.isRunning == true, self.match?.tip == tip else { return }
+                if answer?.accepts == true {
+                    finishMatch(winnerWhite: nil, how: "agreement")
+                } else {
+                    notice = "\(name) declines the draw."
+                }
             }
         }
     }

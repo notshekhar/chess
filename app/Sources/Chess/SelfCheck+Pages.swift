@@ -20,6 +20,8 @@ extension SelfCheck {
         boardsStayApart(state)
         parkedReviewsFinish(state)
         reviewCopiesOnce(state)
+        playedBotGameReviewsWithItsMoves(state)
+        botGameComesBackAfterQuitting(state)
         check(Page.analyse.games == .saved && Page.play.games == .bots && Page.local.games == .local
               && Page.puzzles.games == nil && Page.settings.games == nil, "each game page lists its own games")
     }
@@ -67,5 +69,59 @@ extension SelfCheck {
         let copies = state.savedGames.filter { $0.title == "Won vs Club · 2026.12.07" }.count
         check(state.savedID == copy && copies == 1, "Review again lands on the same copy: \(copies) copies")
         check(state.botGames.contains { $0.id == source }, "the bot game stays on Play's list")
+    }
+
+    /// A bot game played and resigned here, then Review: Analyse shows its moves.
+    private static func playedBotGameReviewsWithItsMoves(_ state: AppState) {
+        guard state.client.start() || state.engineName != nil,
+              let e4 = engine(state, "play", ["fen": AppState.startFen, "uci": "e2e4"]) else {
+            return check(false, "chess-engine plays e2e4 for the bot game")
+        }
+        let rookie = BotLevel(id: "rookie", name: "Rookie", rating: 600, blurb: "")
+        state.turn(to: .play)
+        state.beginMatch(Match(opponent: .bot(rookie), youPlayWhite: true, clock: MatchClock(minutes: 10, increment: 0),
+                               colourChoice: .white), tags: ["White": "Me", "Black": "Rookie", "Event": AppState.botEvent])
+        state.commitMatchMove(e4, after: GameTree.root)
+        _ = spin(until: { state.board(of: .play).tree.mainline.count >= 2 }, seconds: 10)
+        let played = state.board(of: .play).tree.mainline.count
+        state.resign()
+        state.reviewInGames()
+        check(state.page == .analyse && played >= 1 && state.tree.mainline.count == played,
+              "Review shows the bot game's \(played) moves on Analyse: \(state.tree.mainline.count)")
+        _ = spin(until: { false }, seconds: 1.5)
+        check(state.tree.mainline.count == played, "and they stay there: \(state.tree.mainline.count)")
+    }
+
+    /// A bot game is on Play's list from its first move. Coming back after a
+    /// quit with your clock run out while away loses on time; the bot turns
+    /// down a draw when the position isn't level.
+    private static func botGameComesBackAfterQuitting(_ state: AppState) {
+        guard let e4 = engine(state, "play", ["fen": AppState.startFen, "uci": "e2e4"]) else {
+            return check(false, "chess-engine plays e2e4")
+        }
+        let rookie = BotLevel(id: "rookie", name: "Rookie", rating: 600, blurb: "")
+        state.turn(to: .play)
+        state.beginMatch(Match(opponent: .bot(rookie), youPlayWhite: true, clock: MatchClock(minutes: 10, increment: 0),
+                               colourChoice: .white), tags: ["White": "Me", "Black": "Rookie", "Event": AppState.botEvent])
+        state.saveBotGame()
+        state.offerDrawToBot()
+        check(spin(until: { state.notice?.contains("declines") == true }, seconds: 10) && state.match?.isRunning == true,
+              "the bot turns down a draw at the start: \(state.notice ?? "no answer")")
+        state.commitMatchMove(e4, after: GameTree.root)
+        guard spin(until: { state.board(of: .play).tree.mainline.count == 2 }, seconds: 10), let id = state.historyID,
+              let row = state.botGames.first(where: { $0.id == id }) else {
+            return check(false, "the bot answers and the game is on Play's list")
+        }
+        check(row.result == "*" && row.moves == 2, "a bot game is kept as it's played: \(row.result) \(row.moves)")
+        // Your move, then the app is away for an hour.
+        state.match?.turnStarted = Date().addingTimeInterval(-3600)
+        state.saveBotGame()
+        state.present(LoadedGame(tags: [:], startFen: AppState.startFen, plies: [], result: "*"))
+        state.refreshSaved()
+        guard let kept = state.botGames.first(where: { $0.id == id }) else { return check(false, "the unfinished game is listed") }
+        state.openBotGame(kept)
+        check(state.tree.mainline.count == 2, "opening it puts the game back: \(state.tree.mainline.count) moves")
+        check(spin(until: { state.match?.outcome != nil }, seconds: 3) && state.match?.outcome?.summary.contains("on time") == true,
+              "your clock ran on while the app was away: \(state.match?.outcome?.summary ?? "still playing")")
     }
 }

@@ -127,7 +127,7 @@ extension SelfCheck {
     }
 
     /// Runs the main run loop (network callbacks and tasks) until `done` or a few seconds pass.
-    private static func spin(until done: () -> Bool, seconds: TimeInterval = 5) -> Bool {
+    static func spin(until done: () -> Bool, seconds: TimeInterval = 5) -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
         while !done() {
             if Date() > deadline { return false }
@@ -136,7 +136,7 @@ extension SelfCheck {
         return true
     }
 
-    private static func engine(_ state: AppState, _ method: String, _ params: [String: Any]) -> Ply? {
+    static func engine(_ state: AppState, _ method: String, _ params: [String: Any]) -> Ply? {
         var answer: Ply?
         var finished = false
         Task {

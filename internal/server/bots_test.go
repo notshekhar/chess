@@ -52,3 +52,28 @@ func TestBotsAreListedWithRatings(t *testing.T) {
 		t.Errorf("bots = %s", raw)
 	}
 }
+
+// A bot takes a draw in a dead-level ending and turns one down a queen up,
+// through the same request the app sends.
+func TestBotAnswersADrawOfferByTheScore(t *testing.T) {
+	path, err := engine.Find("")
+	if err != nil {
+		t.Skip("stockfish not installed:", err)
+	}
+	s := New(path, io.Discard)
+	defer s.close()
+	cases := map[string]bool{
+		"8/8/4k3/8/8/4K3/8/8 w - - 0 1":  true,  // bare kings
+		"4k3/8/8/8/8/8/8/3QK3 w - - 0 1": false, // a queen up
+	}
+	for fen, want := range cases {
+		params, _ := json.Marshal(botDrawParams{FEN: fen})
+		out, err := s.dispatch(request{Method: "botDraw", Params: params})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := out.(botDrawResult); got.Accepts != want {
+			t.Errorf("%s: accepts %v (score %d), want %v", fen, got.Accepts, got.Score, want)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/notshekhar/chess/internal/bot"
+	"github.com/notshekhar/chess/internal/engine"
 	"github.com/notshekhar/chess/internal/game"
 )
 
@@ -47,4 +48,32 @@ func (s *Server) botMove(p botMoveParams) (any, error) {
 	}
 	think := bot.ThinkTime(time.Duration(p.BaseMS)*time.Millisecond, time.Duration(p.IncrementMS)*time.Millisecond, p.MoveNumber, rng)
 	return botMoveResult{UCI: move, ThinkMS: think.Milliseconds()}, nil
+}
+
+type botDrawParams struct {
+	FEN string `json:"fen"`
+}
+
+type botDrawResult struct {
+	Accepts bool `json:"accepts"`
+	Score   int  `json:"score"` // centipawns, from the mover's point of view
+}
+
+// botDraw answers a draw offer on the bot's own Stockfish (bot.AcceptsDraw).
+func (s *Server) botDraw(p botDrawParams) (any, error) {
+	e, err := s.engine(&s.botEng, 1, 64)
+	if err != nil {
+		return nil, err
+	}
+	s.botMu.Lock()
+	defer s.botMu.Unlock()
+	res, err := e.Analyze(context.Background(), p.FEN, engine.Options{Depth: bot.DrawDepth}, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Lines) == 0 {
+		return nil, fmt.Errorf("no evaluation for %q", p.FEN)
+	}
+	best := res.Lines[0]
+	return botDrawResult{Accepts: bot.AcceptsDraw(best), Score: best.Score}, nil
 }

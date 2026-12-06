@@ -16,7 +16,8 @@ struct ListedGameItem: View {
                 opened()
             }
         case .bot, .local:
-            GameItem(row: game.row, isOpen: state.historyID == game.id, mark: .outcome(game.row.title)) {
+            GameItem(row: game.row, isOpen: state.historyID == game.id,
+                     mark: game.row.result == "*" ? .playing : .outcome(game.row.title)) {
                 if game.kind == .bot { state.openBotGame(game.row) } else { state.openLocalGame(game.row) }
                 opened()
             }
@@ -120,6 +121,8 @@ struct ReviewRing: View {
 enum GameMark: View {
     case result(String)
     case outcome(String)
+    /// A game still being played (a bot game you left to come back to).
+    case playing
 
     var body: some View {
         Group {
@@ -129,6 +132,7 @@ enum GameMark: View {
             case .result("1/2-1/2"), .outcome(_) where drew: Circle().stroke(Theme.dim, lineWidth: 1.5)
             case .outcome(let title): Circle().fill(title.hasPrefix("Won") ? Theme.good : Theme.fail)
             case .result: Circle().fill(Theme.raised)
+            case .playing: Circle().fill(Theme.accent)
             }
         }
         .frame(width: 8, height: 8)

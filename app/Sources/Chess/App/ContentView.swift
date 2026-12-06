@@ -26,7 +26,6 @@ struct ContentView: View {
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in dropFile(providers) }
         .animation(Theme.snap, value: state.showImport)
         .animation(Theme.snap, value: state.showBotPicker)
-        .animation(Theme.snap, value: state.page)
         .animation(Theme.snap, value: state.savePrompt == nil)
         .animation(Theme.snap, value: state.notice)
         .preferredColorScheme(.dark)
@@ -93,6 +92,7 @@ private struct CurrentPage: View {
             case .settings: SettingsPage()
             }
         }
-        .transition(.opacity)
+        // Each page is built fresh from the board it now shows.
+        .id(state.page)
     }
 }

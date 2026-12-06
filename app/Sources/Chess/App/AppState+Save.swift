@@ -61,10 +61,17 @@ extension AppState {
 
     /// A bot or local game opens on its own page's board, as history.
     func openHistory(_ row: SavedGameRow, on page: Page) {
-        guard let saved = load(row) else { return }
         turn(to: page)
+        loadHistory(row)
+    }
+
+    /// A bot or local game onto the shown board, as history; its save, or nil if it can't be read.
+    @discardableResult
+    func loadHistory(_ row: SavedGameRow) -> SavedGame? {
+        guard let saved = load(row) else { return nil }
         restore(saved, gameID: row.id)
         historyID = row.id
+        return saved
     }
 
     /// A game copied onto Analyse as a board of its own, not tied to any row.
@@ -105,7 +112,8 @@ extension AppState {
                                rules: SavedGame.Review.currentRules)
         return SavedGame(startFen: tree[GameTree.root].fen, entries: tree.entries, current: current,
                          tags: tags, result: result, flipped: flipped, review: reviewed, analyses: live.finished,
-                         thinkTimes: thinkTimes, liveLink: following?.link, gameEnd: tree.gameEnd, local: localRecordNow)
+                         thinkTimes: thinkTimes, liveLink: following?.link, gameEnd: tree.gameEnd, local: localRecordNow,
+                         bot: botRecordNow)
     }
 
     /// A chess.com or bot game is named by who you played: "vs Shashi". Other games

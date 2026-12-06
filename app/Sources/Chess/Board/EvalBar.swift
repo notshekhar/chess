@@ -9,8 +9,8 @@ struct EvalBar: View {
 
     var body: some View {
         let score = state.barScore
-        let white = score.whiteShare
-        let whiteHeight = height * min(0.98, max(0.02, white))
+        let white = score.barShare
+        let whiteHeight = height * white
         ZStack(alignment: state.flipped ? .top : .bottom) {
             RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0x4b4b4b))
             RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0xd6d6d6)).frame(height: whiteHeight)

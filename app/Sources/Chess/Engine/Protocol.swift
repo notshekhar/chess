@@ -71,6 +71,21 @@ struct Score: Codable, Equatable {
         return (pawns >= 0 ? "+" : "") + String(format: abs(pawns) >= 10 ? "%.0f" : "%.1f", pawns)
     }
 
+    /// A forced mate, or a game already over by checkmate (cp ±32000).
+    var isDecided: Bool { mate != 0 || abs(cp) >= Self.mateScore - Self.mateHorizon }
+
+    /// Stockfish's mate score, as chess-engine passes it on; a mate in n is that less n.
+    private static let mateScore = 32000
+    /// The longest mate a cp score can stand for.
+    private static let mateHorizon = 1000
+
+    /// The eval bar's fill for White on 0...1: a decided game fills the bar
+    /// completely, anything else keeps a sliver of each side, like the site.
+    var barShare: Double {
+        if isDecided { return whiteShare > 0.5 ? 1 : 0 }
+        return min(0.98, max(0.02, whiteShare))
+    }
+
     /// White's chance of winning on 0...1 (Lichess' curve, as the review uses).
     var whiteShare: Double {
         let c = Double(max(-3000, min(3000, cp)))

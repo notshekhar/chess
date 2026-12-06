@@ -56,6 +56,8 @@ struct PuzzleSession: Equatable {
     var hints = 0
     /// Whether this puzzle's result is in the database yet.
     var recorded = false
+    /// Opened again from the path: practice, so its first result stands.
+    var isRetry = false
     var ratingChange: Int?
     /// The solved card was closed, to look at the board.
     var cardDismissed = false
@@ -75,6 +77,12 @@ struct PuzzleSession: Equatable {
     var expected: String? { step < puzzle.moves.count ? puzzle.moves[step] : nil }
 }
 
+/// One tile on the path: which puzzle it was and how the first try went.
+struct PuzzleResult: Equatable {
+    let id: String
+    let solved: Bool
+}
+
 /// What the puzzle panel shows: rating, streak, and the current level's tiles.
 struct PuzzleProgress: Equatable {
     var rating = PuzzleRating.start
@@ -84,7 +92,7 @@ struct PuzzleProgress: Equatable {
     var streak = 0
     var seen: [String] = []
     /// Results on the current level, oldest first.
-    var level: [Bool] = []
+    var level: [PuzzleResult] = []
 
     /// Every this many puzzles is a level, a screen of the path.
     static let levelSize = 20

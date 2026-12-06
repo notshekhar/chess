@@ -228,7 +228,7 @@ go vet ./... && go test ./...           # needs stockfish on PATH for the engine
 (cd app && swift build && .build/debug/Chess --selfcheck)
 CHESS_SHOT=/tmp/shot.png CHESS_SHOT_PGN=game.pgn CHESS_SHOT_PLY=20 \
   build/app.noindex/Chess.app/Contents/MacOS/Chess   # screenshot and quit
-# CHESS_SHOT_PUZZLES=1 [CHESS_SHOT_PUZZLE_SOLVE=n] opens puzzles (and plays n solution moves);
+# CHESS_SHOT_PUZZLES=1 [CHESS_SHOT_PUZZLE_SOLVE=n] [CHESS_SHOT_PUZZLE_RETRY=n] opens puzzles (plays n solution moves; opens played tile n again);
 # CHESS_SHOT_QUICK=/tmp/quick.png also draws the menu bar's board.
 # CHESS_SHOT_APPEARANCE=list|edit|custom opens Appearance (point CHESS_HOME at a temp folder).
 ```

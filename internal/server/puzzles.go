@@ -23,3 +23,12 @@ func dailyPuzzle(p struct{ Day string }) (any, error) {
 	}
 	return set.Daily(p.Day), nil
 }
+
+// puzzleByID is a puzzle already played, opened again from the path.
+func puzzleByID(p struct{ ID string }) (any, error) {
+	set, err := puzzle.Shipped()
+	if err != nil {
+		return nil, err
+	}
+	return set.ByID(p.ID)
+}

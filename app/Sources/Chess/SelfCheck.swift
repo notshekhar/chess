@@ -336,7 +336,7 @@ enum SelfCheck {
         try? store.recordPuzzle("c", solved: true, puzzleRating: 1600, ratingAfter: 1525, at: today)
         guard let progress = try? store.puzzleProgress(today: today) else { return check(false, "puzzle progress reads") }
         check(progress.rating == 1525 && progress.attempts == 4 && progress.solved == 3, "rating and counts: \(progress)")
-        check(progress.level == [true, true, false, true] && Set(progress.seen) == ["a", "b", "c"], "level results and seen puzzles")
+        check(progress.level.map(\.solved) == [true, true, false, true] && progress.level.first?.id == "a" && Set(progress.seen) == ["a", "b", "c"], "level results and seen puzzles")
         check(progress.streak == 3, "three days in a row: \(progress.streak)")
         check(GameStore.streak(of: ["2026-12-03"], today: today) == 0, "an old solve is no streak")
         try? store.resetPuzzles()
@@ -367,5 +367,7 @@ enum SelfCheck {
         check(Score(cp: 34, mate: 0).label == "+0.3" && Score(cp: -120, mate: 0).label == "-1.2", "cp labels")
         check(Score(cp: 31997, mate: 3).label == "#3" && Score(cp: -31998, mate: -2).label == "#-2", "mate labels")
         check(abs(Score.even.whiteShare - 0.5) < 1e-9 && Score(cp: 500, mate: 0).whiteShare > 0.8, "white share")
+        check(Score(cp: 32000, mate: 0).barShare == 1 && Score(cp: -31995, mate: -5).barShare == 0 && Score(cp: 2000, mate: 0).barShare == 0.98,
+              "the eval bar fills completely only once the game is decided")
     }
 }

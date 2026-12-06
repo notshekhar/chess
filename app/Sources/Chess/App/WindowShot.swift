@@ -12,7 +12,8 @@ import SwiftUI
 /// starts a 1+0 game against that bot with you as Black, and shoots after
 /// the settle time; CHESS_SHOT_LINK=url opens a game link (following it if
 /// live). CHESS_SHOT_PUZZLES opens puzzles; CHESS_SHOT_PUZZLE_SOLVE=n then
-/// plays the next n solution moves. CHESS_SHOT_QUICK=path also draws the
+/// plays the next n solution moves, or CHESS_SHOT_PUZZLE_RETRY=n opens the
+/// path's nth played tile again. CHESS_SHOT_QUICK=path also draws the
 /// menu bar's board to that file; CHESS_SHOT_ENDING=win|draw plays a bot
 /// game's won or drawn ending before the settle time; CHESS_SHOT_REPLY=uci (with
 /// CHESS_SHOT_MATCH) plays that reply, then CHESS_SHOT_LOOK_BACK steps back to the
@@ -126,6 +127,11 @@ enum WindowShot {
             if env["CHESS_SHOT_PUZZLES"] != nil {
                 state.openPuzzles()
                 await waitFor { state.puzzle?.phase == .solving }
+                if let n = env["CHESS_SHOT_PUZZLE_RETRY"].flatMap(Int.init), n >= 1, n <= state.puzzleProgress.level.count {
+                    let id = state.puzzleProgress.level[n - 1].id
+                    state.retryPuzzle(id)
+                    await waitFor { state.puzzle?.puzzle.id == id && state.puzzle?.phase == .solving }
+                }
                 for _ in 0..<(env["CHESS_SHOT_PUZZLE_SOLVE"].flatMap(Int.init) ?? 0) {
                     guard let session = state.puzzle, let uci = session.expected else { break }
                     state.play(uci)

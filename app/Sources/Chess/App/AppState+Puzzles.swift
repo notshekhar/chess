@@ -51,20 +51,27 @@ extension AppState {
         fetchPuzzle("puzzleDaily", ["day": day.string(from: Date())])
     }
 
+    /// A puzzle from the path, tried again as practice: no new tile, and
+    /// the rating doesn't move, so the first try's result stands.
+    func retryPuzzle(_ id: String) {
+        guard puzzle?.puzzle.id != id || puzzle?.isOver == true else { return }
+        fetchPuzzle("puzzleByID", ["id": id], retry: true)
+    }
+
     /// Back to the puzzle's first position, any time. A result already
     /// recorded stays the only one: a restart never counts as a new attempt.
     func restartPuzzle() {
         guard let old = puzzle else { return }
-        start(old.puzzle)
+        start(old.puzzle, retry: old.isRetry)
         puzzle?.recorded = old.recorded
         puzzle?.missed = old.missed
         puzzle?.ratingChange = old.ratingChange
     }
 
-    private func fetchPuzzle(_ method: String, _ params: [String: Any]) {
+    private func fetchPuzzle(_ method: String, _ params: [String: Any], retry: Bool = false) {
         Task {
             do {
-                start(try await client.call(method, params, as: Puzzle.self))
+                start(try await client.call(method, params, as: Puzzle.self), retry: retry)
             } catch {
                 notice = error.localizedDescription
             }
@@ -72,13 +79,16 @@ extension AppState {
     }
 
     /// Sets the puzzle's position, your side at the bottom, then plays the opponent's move.
-    private func start(_ next: Puzzle) {
+    private func start(_ next: Puzzle, retry: Bool = false) {
         if !puzzleHoldsEngine {
             engineBeforePuzzle = live.enabled
             puzzleHoldsEngine = true
         }
         // The puzzle comes first, so no search (not even the eval bar's) sees its position.
-        puzzle = PuzzleSession(puzzle: next)
+        var session = PuzzleSession(puzzle: next)
+        session.isRetry = retry
+        session.recorded = retry
+        puzzle = session
         setEngine(false)
         present(LoadedGame(tags: ["Event": "Puzzle \(next.id)", "Site": "lichess.org/training/\(next.id)"],
                            startFen: next.fen, plies: [], result: "*"))

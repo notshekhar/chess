@@ -19,11 +19,11 @@ extension GameStore {
     func puzzleProgress(today: Date = Date()) throws -> PuzzleProgress {
         try withDatabase { db in
             var progress = PuzzleProgress()
-            let results = try db.query("SELECT solved, rating_after FROM puzzle_attempts ORDER BY id", []) { row in
-                (sqlite3_column_int(row, 0) == 1, Int(sqlite3_column_int(row, 1)))
+            let results = try db.query("SELECT puzzle_id, solved, rating_after FROM puzzle_attempts ORDER BY id", []) { row in
+                (PuzzleResult(id: columnText(row, 0), solved: sqlite3_column_int(row, 1) == 1), Int(sqlite3_column_int(row, 2)))
             }
             progress.attempts = results.count
-            progress.solved = results.filter(\.0).count
+            progress.solved = results.filter(\.0.solved).count
             progress.rating = results.last?.1 ?? PuzzleRating.start
             progress.level = results.suffix(results.count % PuzzleProgress.levelSize).map(\.0)
             progress.seen = try db.query("SELECT DISTINCT puzzle_id FROM puzzle_attempts", []) { columnText($0, 0) }

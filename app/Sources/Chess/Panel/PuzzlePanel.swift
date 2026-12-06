@@ -9,9 +9,10 @@ struct PuzzlePanel: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             PuzzleStats(progress: state.puzzleProgress, change: state.puzzle?.ratingChange)
-            PuzzlePath(progress: state.puzzleProgress)
+            PuzzlePath(progress: state.puzzleProgress, current: state.puzzle?.puzzle.id) { state.retryPuzzle($0) }
                 .frame(maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.well))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             PuzzleStatus(session: state.puzzle)
             ThemePicker()
             actions
@@ -190,9 +191,10 @@ private struct PuzzleStatus: View {
     private var detail: String? {
         guard let session else { return nil }
         switch session.phase {
+        case .solving where session.isRetry: return "A retry: your rating stays as it is."
         case .solving: return "Find the best move."
         case .wrong: return "Try again."
-        case .solved where session.missed: return "It counts as a miss this time."
+        case .solved where session.missed && !session.isRetry: return "It counts as a miss this time."
         default: return nil
         }
     }

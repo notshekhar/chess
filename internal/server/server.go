@@ -118,6 +118,8 @@ func (s *Server) dispatch(req request) (any, error) {
 		return decodeAnd(req.Params, nextPuzzle)
 	case "puzzleDaily":
 		return decodeAnd(req.Params, dailyPuzzle)
+	case "puzzleByID":
+		return decodeAnd(req.Params, puzzleByID)
 	case "chesscomGames":
 		return decodeAnd(req.Params, func(p struct {
 			Username string

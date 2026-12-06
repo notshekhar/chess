@@ -106,6 +106,16 @@ func (s *Set) candidates(q Query, window int, seen map[string]bool, skipSeen boo
 	return out
 }
 
+// ByID finds one puzzle, for trying again a puzzle already played.
+func (s *Set) ByID(id string) (Puzzle, error) {
+	for _, p := range s.puzzles {
+		if p.ID == id {
+			return p, nil
+		}
+	}
+	return Puzzle{}, fmt.Errorf("no puzzle %q", id)
+}
+
 // Has reports whether the puzzle carries theme.
 func (p Puzzle) Has(theme string) bool {
 	for _, t := range p.Themes {

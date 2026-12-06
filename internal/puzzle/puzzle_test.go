@@ -84,3 +84,15 @@ func testSet() *Set {
 	}
 	return set
 }
+
+func TestByIDFindsAPlayedPuzzle(t *testing.T) {
+	set, _ := Shipped()
+	want := set.All()[len(set.All())/2]
+	got, err := set.ByID(want.ID)
+	if err != nil || got.ID != want.ID || got.FEN != want.FEN {
+		t.Fatalf("ByID(%s) = %+v, %v", want.ID, got, err)
+	}
+	if _, err := set.ByID("nope"); err == nil {
+		t.Fatal("an unknown id should be an error")
+	}
+}

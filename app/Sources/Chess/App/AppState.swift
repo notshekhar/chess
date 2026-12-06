@@ -204,8 +204,8 @@ final class AppState {
             celebrate(flight)
         } else if animated, tree[id].parent == current, let ply = tree[id].ply, ply.mate {
             celebrateMate(ply)
-        } else if animated, tree[id].parent == current, id == tree.gameEnd, let ply = tree[id].ply {
-            // Stepping onto how the game ended; `current` is still the move before.
+        } else if animated, id != current, id == tree.gameEnd, let ply = tree[id].ply {
+            // Stepping or jumping onto how the game ended; `current` is still where you were.
             celebrateGameEnd(after: ply)
         }
         current = id

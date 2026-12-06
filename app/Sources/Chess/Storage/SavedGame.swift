@@ -86,7 +86,8 @@ extension GameTree {
     /// A saved game's tree, with where the game ends, and the map from saved ids to new ones.
     static func rebuild(_ saved: SavedGame) -> (GameTree, [Int: Int]) {
         var (tree, ids) = rebuild(startFen: saved.startFen, entries: saved.entries)
-        tree.gameEnd = saved.gameEnd.flatMap { ids[$0] }
+        // Saves from before games marked their end: a finished one ends on its last move.
+        tree.gameEnd = saved.gameEnd.flatMap { ids[$0] } ?? (saved.result == "*" ? nil : tree.mainline.last)
         return (tree, ids)
     }
 

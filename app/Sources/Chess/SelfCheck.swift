@@ -231,6 +231,16 @@ enum SelfCheck {
             check(state.celebration?.wash == wash && state.celebration?.to == origin && state.celebration?.loserIsWhite == (wash == .draw ? nil : result == "0-1"),
                   "\(result) by \(termination) stamps \(wash) from the right square and side: \(String(describing: state.celebration))")
         }
+        // A save from before games marked their end still ends on its last move, and jumping there stamps it.
+        var old = SavedGame(startFen: AppState.startFen, entries: state.tree.entries, current: GameTree.root, tags: [:], result: "0-1",
+                            flipped: false, review: nil, analyses: nil, thinkTimes: nil)
+        old.gameEnd = nil
+        let (rebuilt, _) = GameTree.rebuild(old)
+        check(rebuilt.gameEnd == rebuilt.mainline.last, "an older finished save ends on its last move")
+        state.celebration = nil
+        state.go(to: GameTree.root, animated: false)
+        state.go(to: state.tree.mainline.last!)
+        check(state.celebration?.to == Square.index("e1"), "jumping to the end stamps it too")
         state.celebration = nil
         state.present(LoadedGame(tags: [:], startFen: AppState.startFen, plies: [], result: "*"))
     }

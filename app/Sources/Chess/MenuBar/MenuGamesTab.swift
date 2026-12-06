@@ -67,6 +67,7 @@ private extension GameScope {
         case .all: "All"
         case .saved: "Saved"
         case .bots: "Bots"
+        case .local: "Local"
         }
     }
 }

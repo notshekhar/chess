@@ -1,15 +1,12 @@
 import SwiftUI
 
 /// The live engine on the board's position, like the site's Stockfish card:
-/// it stops at a depth, and "Go deeper" raises it.
+/// it stops at a depth (EngineDepths, set in Settings), and "Go deeper" raises it.
 struct LiveState {
-    /// Where a search stops until "Go deeper" is pressed, and the deepest it goes.
-    static let baseDepth = 18
-    static let maxDepth = 20
-
     var enabled = true
     var lineCount = 3
-    var depthLimit = baseDepth
+    /// "Go deeper" was pressed for this position: search to EngineDepths.deeper.
+    var wentDeeper = false
     /// The newest snapshot, kept with its FEN so a new position doesn't flash
     /// an empty card or snap the eval bar to 0.00 before its first result.
     var analysis: Analysis?
@@ -69,6 +66,8 @@ extension AppState {
     /// give the answer away.
     var engineRunning: Bool {
         if let puzzle, !puzzle.isOver { return false }
+        // Play and Local boards are games: they're reviewed on Analyse.
+        if isGamePage || workingOffscreen { return false }
         return live.enabled || evalBarOnly
     }
 
@@ -91,6 +90,7 @@ extension AppState {
     /// The first move of each engine line here, best first, for the board's
     /// arrows: only the best unless every line's arrow is switched on.
     var engineArrows: [EngineArrow] {
+        if isGamePage { return [] }
         let lines = lineArrows ? liveLines : Array(liveLines.prefix(1))
         return lines.compactMap { line in
             guard let uci = line.pv.first else { return nil }
@@ -106,15 +106,35 @@ extension AppState {
 
     func restartAnalysis() {
         guard engineRunning, engineName != nil else { return }
-        live.depthLimit = LiveState.baseDepth
+        live.wentDeeper = false
         analyse()
     }
 
-    var canGoDeeper: Bool { live.depthLimit < LiveState.maxDepth && (liveDepth ?? 0) < LiveState.maxDepth }
+    /// Where the search stops: Go deeper's depth once pressed, else the
+    /// engine's, or the eval bar's when only the bar is searching.
+    var searchDepth: Int {
+        if live.wentDeeper { return depths.deeper }
+        return live.enabled ? depths.engine : depths.evalBar
+    }
+
+    var canGoDeeper: Bool { live.enabled && !live.wentDeeper && (liveDepth ?? 0) < depths.deeper }
 
     func goDeeper() {
         guard canGoDeeper else { return }
-        live.depthLimit = LiveState.maxDepth
+        live.wentDeeper = true
+        analyse()
+    }
+
+    /// Settings changed a depth: saved, and every board searches to it.
+    func setDepths(_ next: EngineDepths) {
+        let next = next.adjusted()
+        next.save()
+        for board in AppState.boards { board.useDepths(next) }
+    }
+
+    func useDepths(_ next: EngineDepths) {
+        guard depths != next else { return }
+        depths = next
         analyse()
     }
 
@@ -155,19 +175,19 @@ extension AppState {
     }
 
     /// Searches the board's position, unless a finished search already answers it.
-    private func analyse() {
+    func analyse() {
         guard engineRunning else { return }
         // The bar needs only the best line.
         let lines = live.enabled ? live.lineCount : 1
         let done = live.finished[fen]
-        if LiveState.reusable(done, depth: live.depthLimit, lines: lines, legalMoves: position?.legal.count) {
+        if LiveState.reusable(done, depth: searchDepth, lines: lines, legalMoves: position?.legal.count) {
             client.fire("stop")
             live.analysis = done
             return
         }
         // Show what's known while the engine carries on.
         if let done { live.analysis = done }
-        client.fire("analyse", ["fen": fen, "multipv": lines, "depth": live.depthLimit])
+        client.fire("analyse", ["fen": fen, "multipv": lines, "depth": searchDepth])
     }
 
     func received(_ analysis: Analysis) {

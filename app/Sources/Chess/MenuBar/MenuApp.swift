@@ -65,6 +65,7 @@ private struct MenuTopBar: View {
                 LiveSyncButton()
             }
             Spacer(minLength: 0)
+            LocalGamePill()
             if poppedOut {
                 Button { MenuPopout.close() } label: { Image(systemName: "xmark") }
                     .buttonStyle(IconButtonStyle()).help("Close this window (the board stays in the menu bar)")
@@ -88,5 +89,33 @@ private struct MenuTopBar: View {
         .frame(height: 26)
         // Popped out, the header is the title bar: drag it to move the window.
         .background { if poppedOut { WindowDragArea() } }
+    }
+}
+
+/// A challenge waiting, or your move in a local game: the window's board
+/// plays those, so this opens it on the Local page.
+private struct LocalGamePill: View {
+    private let window = AppState.shared
+
+    var body: some View {
+        if let text {
+            Button {
+                MainWindow.show(window)
+                window.open(.local)
+            } label: {
+                Text(text).font(Theme.caps(9.5)).tracking(0.6)
+                    .foregroundStyle(Theme.chipText)
+                    .padding(.horizontal, 7).frame(height: 18)
+                    .background(Capsule().fill(Theme.accentSoft))
+            }
+            .buttonStyle(.plain)
+            .pointerCursor()
+            .help("Open the Local page")
+        }
+    }
+
+    private var text: String? {
+        if !window.incomingChallenges.isEmpty { return "CHALLENGE" }
+        return window.yourLocalMove ? "YOUR MOVE" : nil
     }
 }

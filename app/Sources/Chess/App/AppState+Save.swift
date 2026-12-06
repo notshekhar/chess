@@ -42,22 +42,43 @@ extension AppState {
         do {
             savedGames = try store.list()
             botGames = try store.list(.bot)
+            localGames = try store.list(.local)
         } catch {
             notice = error.localizedDescription
         }
     }
 
+    /// A save opens on Analyse.
     func openSaved(_ row: SavedGameRow) {
-        guard let saved = (try? store.load(row.id)) ?? nil else {
-            notice = "Couldn't open that saved game."
-            return
-        }
+        guard let saved = load(row) else { return }
         showAnalysis()
         restore(saved, gameID: row.id)
         library.saw(row.id, upTo: tree.gameLength)
         savedID = row.id
         savedTitle = row.title
         showImport = false
+    }
+
+    /// A bot or local game opens on its own page's board, as history.
+    func openHistory(_ row: SavedGameRow, on page: Page) {
+        guard let saved = load(row) else { return }
+        turn(to: page)
+        restore(saved, gameID: row.id)
+        historyID = row.id
+    }
+
+    /// A game copied onto Analyse as a board of its own, not tied to any row.
+    func showOnAnalyse(_ game: SavedGame) {
+        showAnalysis()
+        restore(game, gameID: nil)
+    }
+
+    private func load(_ row: SavedGameRow) -> SavedGame? {
+        guard let saved = (try? store.load(row.id)) ?? nil else {
+            notice = "Couldn't open that game."
+            return nil
+        }
+        return saved
     }
 
     /// Deletes a save or a kept bot game: both are rows of the same table.
@@ -84,7 +105,7 @@ extension AppState {
                                rules: SavedGame.Review.currentRules)
         return SavedGame(startFen: tree[GameTree.root].fen, entries: tree.entries, current: current,
                          tags: tags, result: result, flipped: flipped, review: reviewed, analyses: live.finished,
-                         thinkTimes: thinkTimes, liveLink: following?.link, gameEnd: tree.gameEnd)
+                         thinkTimes: thinkTimes, liveLink: following?.link, gameEnd: tree.gameEnd, local: localRecordNow)
     }
 
     /// A chess.com or bot game is named by who you played: "vs Shashi". Other games
@@ -106,9 +127,14 @@ extension AppState {
         [tags["Site"], tags["Link"]].contains { $0?.lowercased().contains("chess.com") == true }
     }
 
-    private func restore(_ saved: SavedGame, gameID: Int64) {
+    /// Puts a kept game on the shown board, tied to no row until the caller says which.
+    private func restore(_ saved: SavedGame, gameID: Int64?) {
         let (rebuilt, ids) = GameTree.rebuild(saved)
         leaveShownGame()
+        savedID = nil
+        savedTitle = nil
+        historyID = nil
+        keptLocalRecord = saved.local
         tree = rebuilt
         tags = saved.tags
         result = saved.result
@@ -124,19 +150,21 @@ extension AppState {
         positions = [:]
         tracker = PieceTracker()
         tracker.update(to: placement(of: saved.startFen))
-        // A review still running in the background (a re-run, say) comes
-        // back on screen first; else the saved one, which, if it was cut
-        // short or the game grew since, keeps what it found and reviews the rest.
-        // One rated under older rules is redone from the start.
-        if resumeBackgroundReview(for: gameID) {
-        } else if let r = saved.review, r.isCurrent {
-            review = ReviewState(nodes: r.nodes.compactMap { ids[$0] }, evals: r.evals, verdicts: r.verdicts, summary: r.summary)
-            if r.summary == nil || review.nodes != tree.mainline { startReview(keepingResults: true) }
-        } else {
-            startReview()
-        }
+        // Play and Local boards are never reviewed: Review copies the game to Analyse.
+        if isGamePage { dropReview() } else { restoreReview(saved.review, ids: ids, gameID: gameID) }
         go(to: ids[saved.current] ?? GameTree.root, animated: false)
         // Left while it was live: catch up on the moves missed, and keep following.
         if let link = saved.liveLink, saved.result == "*" { follow(link, checkNow: true) }
+    }
+
+    /// A review still running in the background (a re-run, say) comes back on
+    /// screen first; else the saved one, which, if it was cut short or the game
+    /// grew since, keeps what it found and reviews the rest. One rated under
+    /// older rules is redone from the start.
+    private func restoreReview(_ saved: SavedGame.Review?, ids: [Int: Int], gameID: Int64?) {
+        if let gameID, resumeBackgroundReview(for: gameID) { return }
+        guard let r = saved, r.isCurrent else { return startReview() }
+        review = ReviewState(nodes: r.nodes.compactMap { ids[$0] }, evals: r.evals, verdicts: r.verdicts, summary: r.summary)
+        if r.summary == nil || review.nodes != tree.mainline { startReview(keepingResults: true) }
     }
 }

@@ -32,7 +32,7 @@ struct EngineCard: View {
                             Label("Go deeper", systemImage: "plus").font(Theme.ui(11, .medium))
                         }
                         .buttonStyle(ChipButtonStyle())
-                        .help("Search to depth \(LiveState.maxDepth)")
+                        .help("Search to depth \(state.depths.deeper)")
                     }
                 }
             }

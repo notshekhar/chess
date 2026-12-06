@@ -24,7 +24,7 @@ struct TopBar: View {
             }
             Spacer(minLength: 12)
             HStack(spacing: 8) {
-                if state.shownGame == nil, state.page != .settings { SaveButton() }
+                if state.shownGame == nil, state.page != .settings, !state.isGamePage { SaveButton() }
                 EnginePill()
             }
         }
@@ -47,7 +47,7 @@ private struct Breadcrumb: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(state.page.title).foregroundStyle(onBoard ? Theme.dim : Theme.text)
-            // Settings has no game on screen, so it names only itself.
+            // Settings and the Local lobby have no game on screen, so they name only themselves.
             if onBoard {
                 Text("/").foregroundStyle(Theme.faint)
                 Text(state.boardTitle).foregroundStyle(Theme.text).fontWeight(.semibold)
@@ -60,7 +60,7 @@ private struct Breadcrumb: View {
         .lineLimit(1)
     }
 
-    private var onBoard: Bool { state.page != .settings }
+    private var onBoard: Bool { state.page != .settings && !state.boardIsBackdrop }
 }
 
 extension AppState {

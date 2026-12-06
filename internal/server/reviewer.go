@@ -7,13 +7,29 @@ import (
 )
 
 // reviewDepth is deep for trustworthy verdicts; reviewWorkers engines in
-// parallel keep it to about a minute for a long game.
-const reviewDepth = 18
+// parallel keep it to about a minute for a long game. The app may ask for
+// another depth (a setting) within min/maxReviewDepth: shallower than 10
+// the verdicts stop meaning much, and every ply past 24 roughly doubles an
+// already long wait.
+const (
+	reviewDepth    = 18
+	minReviewDepth = 10
+	maxReviewDepth = 24
+)
 
 type reviewParams struct {
 	StartFEN    string   `json:"startFen"`
 	Moves       []string `json:"moves"`
 	TimeControl string   `json:"timeControl"` // the PGN tag, for the game-rating model
+	Depth       int      `json:"depth"`       // 0: reviewDepth
+}
+
+// depth is the asked-for depth, kept within what a review can use.
+func (p reviewParams) depth() int {
+	if p.Depth == 0 {
+		return reviewDepth
+	}
+	return min(max(p.Depth, minReviewDepth), maxReviewDepth)
 }
 
 // reviewSink forwards results as events tagged with the review's id, so the
@@ -32,7 +48,7 @@ func (s reviewSink) Move(m review.MoveResult) {
 }
 
 func runReview(ctx context.Context, pool []review.Analyzer, memo *review.Memo, id int, p reviewParams, out *writer) {
-	sum, err := review.Run(ctx, pool, memo, p.StartFEN, p.Moves, reviewDepth, review.SpeedOf(p.TimeControl), reviewSink{id: id, out: out})
+	sum, err := review.Run(ctx, pool, memo, p.StartFEN, p.Moves, p.depth(), review.SpeedOf(p.TimeControl), reviewSink{id: id, out: out})
 	switch {
 	case ctx.Err() != nil:
 	case err != nil:

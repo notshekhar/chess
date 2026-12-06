@@ -18,11 +18,11 @@ extension AppState {
     func setReviewAside() {
         defer { review = ReviewState() }
         guard review.isRunning, let id = review.id else { return }
-        guard let gameID = savedID ?? historyID, let title = savedTitle ?? botGames.first(where: { $0.id == gameID })?.title else {
+        guard let game = shownGame else {
             client.fire("cancelReview", ["review": id])
             return
         }
-        backgroundReviews[id] = BackgroundReview(gameID: gameID, kind: historyID == nil ? .saved : .bot, title: title,
+        backgroundReviews[id] = BackgroundReview(gameID: game.id, kind: game.kind, title: game.title,
                                                  moves: review.nodes.compactMap { tree[$0].ply?.uci }, state: review)
     }
 

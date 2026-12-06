@@ -74,6 +74,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.board-games</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Chess finds the other Macs on this network running Chess, so you can challenge them.</string>
+  <key>NSBonjourServices</key><array><string>_chessboard._tcp</string></array>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

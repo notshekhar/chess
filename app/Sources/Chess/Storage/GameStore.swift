@@ -31,8 +31,9 @@ final class GameStore {
         try withDatabase { _ in }
     }
 
-    /// Which list a row belongs to: games you saved, or bot games kept on their own.
-    enum Kind: String { case saved, bot }
+    /// Which list a row belongs to: games you saved, bot games kept on their
+    /// own, and games against people on this network.
+    enum Kind: String { case saved, bot, local }
 
     /// Saves a game; with an id it overwrites that save, otherwise adds one.
     /// `created_at` is set once, when the game is first saved; `saved_at`
@@ -116,6 +117,8 @@ extension GameStore {
             """),
         // Kept beside the JSON so the list can mark live games without decoding every game.
         ("live_link", "ALTER TABLE games ADD COLUMN live_link TEXT"),
+        // A save copied from a bot or local game names its source (GameStore+Copies).
+        ("copy_of", "ALTER TABLE games ADD COLUMN copy_of INTEGER"),
     ]
 
     fileprivate func addMissingColumns(_ db: Connection) throws {

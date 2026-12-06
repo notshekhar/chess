@@ -14,15 +14,20 @@ struct BotMove: Codable {
     let thinkMs: Int
 }
 
-/// A clock setting, "3+2": minutes for the game plus seconds added per move.
-struct MatchClock: Hashable {
+/// A clock setting, "3+2": minutes for the game plus seconds added per
+/// move. Zero minutes is a game with no clock.
+struct MatchClock: Hashable, Codable {
     let minutes: Int
     let increment: Int
 
+    static let untimed = MatchClock(minutes: 0, increment: 0)
+
+    var isTimed: Bool { minutes > 0 }
     var base: Double { Double(minutes * 60) }
-    var label: String { "\(minutes)+\(increment)" }
-    /// The PGN TimeControl tag, which the clocks and move times read back.
-    var tag: String { "\(minutes * 60)+\(increment)" }
+    var label: String { isTimed ? "\(minutes)+\(increment)" : "No clock" }
+    /// The PGN TimeControl tag, which the clocks and move times read back
+    /// ("-" is PGN's untimed game).
+    var tag: String { isTimed ? "\(minutes * 60)+\(increment)" : "-" }
 
     static let presets: [MatchClock] = [
         .init(minutes: 1, increment: 0), .init(minutes: 2, increment: 1), .init(minutes: 3, increment: 0), .init(minutes: 3, increment: 2),
@@ -36,11 +41,24 @@ enum PlayColour: String, CaseIterable, Hashable {
     case white, random, black
 }
 
-/// A game against a bot, from the first move to the result. The tree holds
-/// the moves; this holds whose clock is running and how the game ended.
+/// Who's across the board: a bot, or a person on this network.
+enum Opponent: Equatable {
+    case bot(BotLevel)
+    case person(LanPerson)
+
+    var name: String {
+        switch self {
+        case .bot(let bot): bot.name
+        case .person(let person): person.name
+        }
+    }
+}
+
+/// A game against a bot or a person, from the first move to the result. The
+/// tree holds the moves; this holds whose clock is running and how the game ended.
 struct Match: Equatable {
     let id = UUID()
-    let bot: BotLevel
+    let opponent: Opponent
     let youPlayWhite: Bool
     let clock: MatchClock
     /// The colour you asked for, so a rematch asks again (random stays random).
@@ -50,6 +68,9 @@ struct Match: Equatable {
     var blackLeft: Double
     /// When the side to move started thinking.
     var turnStarted = Date()
+    /// Set while the game waits for a player who dropped off the network:
+    /// both clocks stand still from here until it resumes.
+    var pausedAt: Date?
     /// The last move of the game; you can look back, but only move from here.
     var tip = GameTree.root
     var botMoves = 0
@@ -63,8 +84,8 @@ struct Match: Equatable {
         let summary: String      // what the match card says
     }
 
-    init(bot: BotLevel, youPlayWhite: Bool, clock: MatchClock, colourChoice: PlayColour) {
-        self.bot = bot
+    init(opponent: Opponent, youPlayWhite: Bool, clock: MatchClock, colourChoice: PlayColour) {
+        self.opponent = opponent
         self.youPlayWhite = youPlayWhite
         self.clock = clock
         self.colourChoice = colourChoice
@@ -72,7 +93,32 @@ struct Match: Equatable {
         blackLeft = clock.base
     }
 
+    /// The bot, in a game against one.
+    var bot: BotLevel? {
+        if case .bot(let bot) = opponent { return bot }
+        return nil
+    }
+
     var isRunning: Bool { outcome == nil }
+    var isPaused: Bool { pausedAt != nil }
+
+    /// How long the side to move has been thinking (not counting a pause).
+    func thinking(now: Date = Date()) -> Double {
+        max(0, (pausedAt ?? now).timeIntervalSince(turnStarted))
+    }
+
+    /// Stops both clocks where they are.
+    mutating func pause(now: Date = Date()) {
+        guard pausedAt == nil else { return }
+        pausedAt = now
+    }
+
+    /// Starts the side to move's clock again from where it stopped.
+    mutating func resume(now: Date = Date()) {
+        guard let pausedAt else { return }
+        turnStarted = turnStarted.addingTimeInterval(now.timeIntervalSince(pausedAt))
+        self.pausedAt = nil
+    }
 
     func timeLeft(white: Bool) -> Double { white ? whiteLeft : blackLeft }
 

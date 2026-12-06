@@ -81,7 +81,20 @@ func (s *Server) answer(req request) {
 		s.out.write(response{ID: req.ID, Error: err.Error()})
 		return
 	}
+	if later, ok := result.(afterReply); ok {
+		s.out.write(response{ID: req.ID, Result: later.result})
+		later.start()
+		return
+	}
 	s.out.write(response{ID: req.ID, Result: result})
+}
+
+// afterReply is a result whose work starts only once the reply is out: a
+// job's events carry the id the reply names, and the app drops events for an
+// id it hasn't been told yet.
+type afterReply struct {
+	result any
+	start  func()
 }
 
 func (s *Server) dispatch(req request) (any, error) {
@@ -91,7 +104,12 @@ func (s *Server) dispatch(req request) (any, error) {
 	case "load":
 		return decodeAnd(req.Params, func(p struct{ Text string }) (any, error) { return game.Load(p.Text) })
 	case "inspect":
-		return decodeAnd(req.Params, func(p struct{ FEN, Before string }) (any, error) { return game.Inspect(p.FEN, p.Before) })
+		return decodeAnd(req.Params, func(p struct {
+			FEN, Before string
+			History     []string
+		}) (any, error) {
+			return game.InspectGame(p.FEN, p.Before, p.History)
+		})
 	case "play":
 		return decodeAnd(req.Params, func(p struct{ FEN, UCI string }) (any, error) { return game.Play(p.FEN, p.UCI) })
 	case "analyse":
@@ -189,8 +207,8 @@ func (s *Server) startReview(p reviewParams) (any, error) {
 		s.reviewMemo = review.NewMemo()
 	}
 	memo := s.reviewMemo
-	s.reviews.add(id, func(ctx context.Context) { runReview(ctx, pool, memo, id, p, s.out) })
-	return map[string]int{"review": id}, nil
+	start := func() { s.reviews.add(id, func(ctx context.Context) { runReview(ctx, pool, memo, id, p, s.out) }) }
+	return afterReply{result: map[string]int{"review": id}, start: start}, nil
 }
 
 // reviewPool starts the review's engines on first use: one Stockfish per

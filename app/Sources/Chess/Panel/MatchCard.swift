@@ -1,52 +1,83 @@
 import SwiftUI
 
-/// The bot game above the other cards: who you're playing, whose turn it is,
-/// Resign while it runs, and the result with Rematch and New bot after.
+/// The game above the other cards: who you're playing, where the game
+/// stands, and what you can do (MatchActions): Resign while it runs (and for
+/// a person, a draw, Abort and claiming a game they left), the result with
+/// Review and Rematch after.
 struct MatchCard: View {
     @Environment(AppState.self) private var state
     let match: Match
 
     var body: some View {
-        HStack(spacing: 10) {
-            BotAvatar(bot: match.bot, size: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(match.bot.name).font(Theme.ui(13, .semibold)).foregroundStyle(Theme.text)
-                    Text(String(match.bot.rating)).font(Theme.ui(11.5).monospacedDigit()).foregroundStyle(Theme.dim)
-                    Text("· \(match.clock.label)").font(Theme.ui(11.5).monospacedDigit()).foregroundStyle(Theme.faint)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                avatar
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(match.opponent.name).font(Theme.ui(13, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                        if let bot = match.bot {
+                            Text(String(bot.rating)).font(Theme.ui(11.5).monospacedDigit()).foregroundStyle(Theme.dim)
+                        }
+                        Text("· \(match.clock.label)").font(Theme.ui(11.5).monospacedDigit()).foregroundStyle(Theme.faint)
+                    }
+                    MatchStatus(match: match)
                 }
-                status
+                Spacer(minLength: 6)
             }
-            Spacer(minLength: 6)
-            actions
+            MatchActions(match: match)
         }
         .card(padding: 12)
     }
 
-    @ViewBuilder private var status: some View {
-        if let outcome = match.outcome {
-            Text(outcome.summary).font(Theme.ui(11.5, .semibold)).foregroundStyle(Theme.accentSoft)
-        } else if state.yourTurn {
-            Text("Your move").font(Theme.ui(11.5)).foregroundStyle(Theme.good)
+    @ViewBuilder private var avatar: some View {
+        switch match.opponent {
+        case .bot(let bot): BotAvatar(bot: bot, size: 34)
+        case .person(let person):
+            PersonAvatar(name: person.name, size: 34)
+                .overlay(alignment: .bottomTrailing) {
+                    if match.isRunning { PresenceDot(present: state.localSession?.present == true) }
+                }
+        }
+    }
+}
+
+/// One line on where the game stands.
+private struct MatchStatus: View {
+    @Environment(AppState.self) private var state
+    let match: Match
+
+    var body: some View {
+        let (text, tint) = line
+        if text.isEmpty {
+            ThinkingLabel(name: match.opponent.name)
         } else {
-            ThinkingLabel(name: match.bot.name)
+            Text(text).font(Theme.ui(11.5, .medium)).foregroundStyle(tint).lineLimit(1)
         }
     }
 
-    @ViewBuilder private var actions: some View {
-        if match.isRunning {
-            Button { state.resign() } label: { Label("Resign", systemImage: "flag.fill") }
-                .labelStyle(.titleAndIcon).buttonStyle(FlatButtonStyle())
-        } else {
-            HStack(spacing: 6) {
-                Button { state.reviewBotGame() } label: { Image(systemName: "magnifyingglass") }
-                    .buttonStyle(FlatButtonStyle()).help("Review the game from the first move")
-                Button { state.rematch() } label: { Image(systemName: "arrow.counterclockwise") }
-                    .buttonStyle(FlatButtonStyle(prominent: true)).help("Rematch")
-                Button { state.openBotPicker() } label: { Image(systemName: "person.2.fill") }
-                    .buttonStyle(FlatButtonStyle()).help("Pick another bot")
-            }
+    private var line: (String, Color) {
+        if let outcome = match.outcome { return (outcome.summary, Theme.accentSoft) }
+        if let session = state.localSession {
+            if session.split { return ("The games don't match", Theme.fail) }
+            if !session.present { return ("Waiting for \(match.opponent.name)…", Theme.dim) }
+            if session.drawOffer == .byThem { return ("Offers a draw", Theme.accentSoft) }
+            if session.drawOffer == .byYou { return ("Draw offered", Theme.dim) }
+            return state.yourTurn ? ("Your move", Theme.good) : ("\(match.opponent.name) to move", Theme.dim)
         }
+        return state.yourTurn ? ("Your move", Theme.good) : ("", Theme.dim)
+    }
+}
+
+/// Green while the other player is on the game, grey while they're away.
+private struct PresenceDot: View {
+    let present: Bool
+
+    var body: some View {
+        Circle()
+            .fill(present ? Theme.good : Theme.faint)
+            .frame(width: 10, height: 10)
+            .overlay(Circle().stroke(Theme.card, lineWidth: 2))
+            .help(present ? "Connected" : "Away: both clocks are stopped")
     }
 }
 

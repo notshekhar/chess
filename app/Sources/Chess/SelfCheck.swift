@@ -24,6 +24,7 @@ enum SelfCheck {
         endingsStampTheLastMove()
         pagesFollowWhatYouOpen()
         menuAppStandsApart()
+        pagesKeepTheirOwnBoards()
         oldReviewsAreRedone()
         bookMovesFollowTheSetting()
         capturesCount()
@@ -34,6 +35,9 @@ enum SelfCheck {
         appearanceSetsWork()
         finishedSearchesAreReused()
         goingDeeperKeepsTheLines()
+        depthsFollowTheSettings()
+        lanRules()
+        localGamePlaysOverTheNetwork()
         print(failures == 0 ? "selfcheck: ok" : "selfcheck: \(failures) failed")
         return failures == 0 ? 0 : 1
     }
@@ -73,7 +77,7 @@ enum SelfCheck {
         let fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
         let e4 = state.tree.add(ply("e2e4", fen), after: GameTree.root)
         state.positions[fen] = PositionInfo(fen: fen, turn: "b", legal: [], check: false, status: "", threat: nil)
-        var match = Match(bot: BotLevel(id: "b", name: "Bot", rating: 1000, blurb: ""), youPlayWhite: true,
+        var match = Match(opponent: .bot(BotLevel(id: "b", name: "Bot", rating: 1000, blurb: "")), youPlayWhite: true,
                           clock: MatchClock(minutes: 1, increment: 0), colourChoice: .white)
         match.tip = e4
         state.match = match
@@ -250,9 +254,10 @@ enum SelfCheck {
         state.present(LoadedGame(tags: [:], startFen: AppState.startFen, plies: [], result: "*"))
     }
 
-    /// The window shows one page at a time: opening a game while on Puzzles
-    /// takes you to Analyse and ends the puzzle; Appearance goes back to the
-    /// page you came from; Play opens on the bot picker.
+    /// The window shows one page at a time, each with its own board: opening
+    /// a game while on Puzzles takes you to Analyse and the puzzle waits on
+    /// its page; Appearance goes back to the page you came from; Play opens on
+    /// its own empty board.
     static func pagesFollowWhatYouOpen() {
         let state = AppState.shared
         // Opening a saved game from the list, against a temp store, never ~/.chess.
@@ -266,23 +271,28 @@ enum SelfCheck {
                               flipped: false, review: nil, analyses: nil, thinkTimes: nil)
         guard let id = try? state.store.save(saved, title: "A game", moves: 0, id: nil),
               let row = ((try? state.store.list()) ?? []).first(where: { $0.id == id }) else { return check(false, "temp store saves") }
-        state.page = .puzzles
+        state.turn(to: .puzzles)
         state.puzzle = PuzzleSession(puzzle: Puzzle(id: "p", fen: AppState.startFen, moves: ["e2e4"], rating: 1500, themes: []))
         state.openSaved(row)
         check(state.page == .analyse && state.puzzle == nil && state.savedID == id,
               "opening a saved game on Puzzles shows it on Analyse: \(state.page)")
+        state.turn(to: .puzzles)
+        check(state.puzzle?.puzzle.id == "p" && state.savedID == nil, "the puzzle waits on its own page")
+        state.puzzle = nil
+        state.turn(to: .analyse)
+        check(state.savedID == id, "and Analyse still has the game")
         state.savedID = nil
         state.savedTitle = nil
-        state.page = .play
+        state.turn(to: .play)
         state.open(.settings)
         check(state.page == .settings, "Settings opens")
         state.open(.settings)
         check(state.page == .play, "closing Appearance goes back to Play")
-        state.page = .analyse
+        state.turn(to: .analyse)
         state.open(.play)
-        check(state.page == .play && state.showBotPicker, "Play opens on the bot picker")
+        check(state.page == .play && state.boardIsBackdrop, "Play opens on its own empty board, with the bot picker")
         state.showBotPicker = false
-        state.page = .analyse
+        state.turn(to: .analyse)
     }
 
     /// The menu bar app has its own screen: opening a game or puzzles there
@@ -300,7 +310,7 @@ enum SelfCheck {
         guard let id = try? menu.store.save(saved, title: "Menu game", moves: 0, id: nil) else { return check(false, "temp store saves") }
         menu.refreshSaved()
         check(window.savedGames.contains { $0.id == id }, "a save made from the menu lists in the window too")
-        window.page = .play
+        window.turn(to: .play)
         window.savedID = nil
         menu.unseenMoves[id] = 2
         check(window.unseenMoves[id] == 2, "both see the same unseen live moves")
@@ -308,7 +318,7 @@ enum SelfCheck {
         check(menu.savedID == id && window.savedID == nil && window.page == .play,
               "opening a game in the menu leaves the window's board and page: \(window.page)")
         check(window.unseenMoves[id] == nil, "looking at it in the menu counts as seen")
-        menu.page = .puzzles
+        menu.turn(to: .puzzles)
         check(window.page == .play, "puzzles in the menu don't turn the window's page")
         let lines = window.live.lineCount, arrows = window.lineArrows
         menu.setLineCount(5)
@@ -316,10 +326,10 @@ enum SelfCheck {
         check(window.live.lineCount == 5 && window.lineArrows, "engine lines set in the menu show in the window too")
         window.setLineCount(lines)
         window.setLineArrows(arrows)
-        menu.page = .analyse
+        menu.turn(to: .analyse)
         menu.savedID = nil
         menu.savedTitle = nil
-        window.page = .analyse
+        window.turn(to: .analyse)
         window.refreshSaved()
     }
 
@@ -401,7 +411,7 @@ enum SelfCheck {
         state.tree = GameTree(startFen: AppState.startFen)
         let e4 = state.tree.add(ply("e2e4", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"), after: GameTree.root)
         let e5 = state.tree.add(ply("e7e5", "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"), after: e4)
-        var match = Match(bot: BotLevel(id: "b", name: "Bot", rating: 1000, blurb: ""), youPlayWhite: false,
+        var match = Match(opponent: .bot(BotLevel(id: "b", name: "Bot", rating: 1000, blurb: "")), youPlayWhite: false,
                           clock: MatchClock(minutes: 1, increment: 0), colourChoice: .black)
         match.tip = e5
         match.whiteLeft = 50
@@ -508,9 +518,9 @@ enum SelfCheck {
         let bot = try? store.save(game, title: "Won vs Club", moves: 2, id: nil, kind: .bot)
         check(((try? store.list()) ?? []).isEmpty && ((try? store.list(.bot)) ?? []).map(\.id) == [bot].compactMap { $0 },
               "bot games keep to their own list")
-        check(AppState.historyTitle("You won by checkmate", bot: "Club") == "Won vs Club"
-              && AppState.historyTitle("Club won on time", bot: "Club") == "Lost vs Club"
-              && AppState.historyTitle("Draw by stalemate", bot: "Club") == "Drew vs Club", "bot game titles")
+        check(AppState.historyTitle("You won by checkmate", opponent: "Club") == "Won vs Club"
+              && AppState.historyTitle("Club won on time", opponent: "Club") == "Lost vs Club"
+              && AppState.historyTitle("Draw by stalemate", opponent: "Club") == "Drew vs Club", "bot game titles")
         var live = game
         live.liveLink = "https://lichess.org/abcdefgh"
         let liveID = try? store.save(live, title: "Live", moves: 2, id: nil)

@@ -15,9 +15,9 @@ struct ListedGameItem: View {
                 state.openSaved(game.row)
                 opened()
             }
-        case .bot:
+        case .bot, .local:
             GameItem(row: game.row, isOpen: state.historyID == game.id, mark: .outcome(game.row.title)) {
-                state.openBotGame(game.row)
+                if game.kind == .bot { state.openBotGame(game.row) } else { state.openLocalGame(game.row) }
                 opened()
             }
         }
@@ -68,14 +68,14 @@ struct GameItem: View {
             Button("Delete", role: .destructive) { state.deleteSaved(row) }
         }
     }
+}
 
-    /// "now", "5m", "3h", "2d", "4w", "1y": the age in its largest unit.
-    private func age(_ date: Date) -> String {
-        let seconds = max(0, Date().timeIntervalSince(date))
-        let units: [(Double, String)] = [(31_536_000, "y"), (604_800, "w"), (86_400, "d"), (3600, "h"), (60, "m")]
-        for (size, suffix) in units where seconds >= size { return "\(Int(seconds / size))\(suffix)" }
-        return "now"
-    }
+/// "now", "5m", "3h", "2d", "4w", "1y": an age in its largest unit, for panel rows.
+func age(_ date: Date) -> String {
+    let seconds = max(0, Date().timeIntervalSince(date))
+    let units: [(Double, String)] = [(31_536_000, "y"), (604_800, "w"), (86_400, "d"), (3600, "h"), (60, "m")]
+    for (size, suffix) in units where seconds >= size { return "\(Int(seconds / size))\(suffix)" }
+    return "now"
 }
 
 /// Moves played in a live game since you last looked at it.

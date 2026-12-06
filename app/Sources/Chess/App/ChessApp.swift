@@ -81,6 +81,7 @@ struct ChessApp: App {
                     Button("Analyse") { state.open(.analyse) }.keyboardShortcut("1")
                     Button("Play a Bot") { state.open(.play) }.keyboardShortcut("2")
                     Button("Puzzles") { state.open(.puzzles) }.keyboardShortcut("3")
+                    Button("Play on This Network") { state.open(.local) }.keyboardShortcut("4")
                     Divider()
                     Button(state.showSidebar ? "Hide Games Panel" : "Show Games Panel") { state.toggleSidebar() }
                         .keyboardShortcut("b")

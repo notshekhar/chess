@@ -33,9 +33,9 @@ extension AppState {
         // A running bot game shows its live clocks even while you look back
         // (the move list shows where you are); a finished one, at its last
         // move, shows how it ended (a flag shows 0:00).
-        if let match, match.isRunning || current == match.tip {
+        if let match, match.clock.isTimed, match.isRunning || current == match.tip {
             var left = match.timeLeft(white: white)
-            if match.isRunning, tree.whiteToMove(match.tip) == white { left -= now.timeIntervalSince(match.turnStarted) }
+            if match.isRunning, tree.whiteToMove(match.tip) == white { left -= match.thinking(now: now) }
             return ClockReading(seconds: max(0, left), countsDown: true)
         }
         if let seconds = clock(white: white) {
@@ -55,7 +55,8 @@ extension AppState {
     /// a fresh board, or right after a move made here. A running bot game's
     /// clock always runs.
     var isTiming: Bool {
-        if let match, match.isRunning { return true }
+        if boardIsBackdrop { return false }
+        if let match, match.isRunning { return !match.isPaused }
         if isAtLiveTip { return hasGameClocks }
         guard node.children.isEmpty, clock(white: true) == nil, clock(white: false) == nil else { return false }
         return current == GameTree.root || thinkTimes[current] != nil

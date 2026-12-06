@@ -4,16 +4,17 @@ import SwiftUI
 /// foot). Each is its own view (Pages/), built from the shared board stage
 /// and cards; `AppState.page` says which one shows.
 enum Page: Hashable {
-    case analyse, play, puzzles, settings
+    case analyse, play, puzzles, local, settings
 
     /// The pages at the top of the rail.
-    static let places: [Page] = [.analyse, .play, .puzzles]
+    static let places: [Page] = [.analyse, .play, .puzzles, .local]
 
     var title: String {
         switch self {
         case .analyse: "Analyse"
         case .play: "Play a bot"
         case .puzzles: "Puzzles"
+        case .local: "Play on this network"
         case .settings: "Settings"
         }
     }
@@ -23,6 +24,7 @@ enum Page: Hashable {
         case .analyse: "checkerboard.rectangle"
         case .play: "cpu"
         case .puzzles: "puzzlepiece"
+        case .local: "wifi"
         case .settings: "gearshape"
         }
     }
@@ -32,7 +34,20 @@ enum Page: Hashable {
         case .analyse: "⌘1"
         case .play: "⌘2"
         case .puzzles: "⌘3"
+        case .local: "⌘4"
         case .settings: "⌘,"
+        }
+    }
+}
+
+extension Page {
+    /// The games this page's panel lists; nil: its panel holds something else (Sidebar).
+    var games: GameScope? {
+        switch self {
+        case .analyse: .saved
+        case .play: .bots
+        case .local: .local
+        case .puzzles, .settings: nil
         }
     }
 }
@@ -43,24 +58,24 @@ extension AppState {
     func open(_ place: Page) {
         switch place {
         case .analyse:
-            // The puzzle's position stays on the board to analyse.
-            if page == .puzzles { closePuzzles() }
-            showBotPicker = false
             editingBoard = nil
             turn(to: .analyse)
         case .play:
-            if match == nil || page != .play { openBotPicker() } else { closeBotPicker() }
+            editingBoard = nil
+            // On Play already with no game running, the button shows or hides the bot picker.
+            if page == .play, match?.isRunning != true { showBotPicker ? closeBotPicker() : openBotPicker() } else { turn(to: .play) }
         case .puzzles: openPuzzles()
+        case .local:
+            editingBoard = nil
+            turn(to: .local)
         case .settings:
             if page == .settings { closeSettings() } else { openSettings() }
         }
     }
 
-    /// A game came onto the board (opened, imported, a new board): it's
-    /// analysed, so whatever page you were on gives way, a puzzle included.
+    /// A game is coming onto Analyse's board (opened, imported, a new board):
+    /// that page comes up; every other page keeps its own board.
     func showAnalysis() {
-        leavePuzzles()
-        showBotPicker = false
         editingBoard = nil
         turn(to: .analyse)
     }
@@ -68,6 +83,7 @@ extension AppState {
     /// Changes page with the window's page transition.
     func turn(to next: Page) {
         guard page != next else { return }
+        showBoard(of: next)
         withAnimation(Theme.snap) { page = next }
     }
 }

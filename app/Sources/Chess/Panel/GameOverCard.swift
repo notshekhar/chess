@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Over the board when a bot game ends: how it ended, and the way on —
-/// review it move by move, play the same bot again, or pick another.
+/// Over the board when a game ends: how it ended, and the way on — review
+/// it move by move, play again, or pick another bot or person.
 struct GameOverCard: View {
     @Environment(AppState.self) private var state
 
@@ -29,16 +29,20 @@ private struct GameOverCardBody: View {
         VStack(spacing: 10) {
             badge
             Text(outcome.summary).font(Theme.ui(19, .bold)).foregroundStyle(Theme.text)
-            Text("vs \(match.bot.name) \(String(match.bot.rating)) · \(match.clock.label)")
+            Text(subtitle)
                 .font(Theme.ui(12.5, .medium).monospacedDigit()).foregroundStyle(Theme.dim)
-            Button { state.reviewBotGame() } label: {
+            Button { state.reviewInGames() } label: {
                 Label("Review game", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
             }
             .buttonStyle(FlatButtonStyle(prominent: true))
             .padding(.top, 4)
             HStack(spacing: 6) {
                 Button { state.rematch() } label: { Label("Rematch", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity) }
-                Button { state.openBotPicker() } label: { Label("New bot", systemImage: "person.2.fill").frame(maxWidth: .infinity) }
+                if match.bot != nil {
+                    Button { state.openBotPicker() } label: { Label("New bot", systemImage: "person.2.fill").frame(maxWidth: .infinity) }
+                } else {
+                    Button { state.closeLocalGame() } label: { Label("People", systemImage: "wifi").frame(maxWidth: .infinity) }
+                }
             }
             .buttonStyle(FlatButtonStyle())
         }
@@ -57,6 +61,11 @@ private struct GameOverCardBody: View {
         .task {
             withAnimation(.spring(response: 0.38, dampingFraction: 0.78).delay(delay)) { shown = true }
         }
+    }
+
+    private var subtitle: String {
+        let rating = match.bot.map { " \($0.rating)" } ?? ""
+        return "vs \(match.opponent.name)\(rating) · \(match.clock.label)"
     }
 
     /// A beat after the last move lands, so the final position is seen

@@ -1,57 +1,27 @@
 import SwiftUI
 
-/// Playing a bot: pick one, then a real game on real clocks. The bot takes a
-/// random time over each move (chess-engine picks it) and can lose on time;
-/// when the game ends the review runs, so the analysis is all there after.
+/// A game on real clocks, against a bot (AppState+Bot) or a person on this
+/// network (AppState+Lan): a move from the game's last position stops the
+/// mover's clock and hands over the turn; the game ends by mate, a draw rule,
+/// time, resignation or agreement, and is reviewed after.
 extension AppState {
-    /// The bots, fetched once the engine is up.
-    func loadBots() {
-        Task { bots = (try? await client.call("bots", as: [BotLevel].self)) ?? [] }
-    }
+    /// How long after a person's clock reaches zero the other side claims the
+    /// game: their own app ends it at once, and its word may be on the way.
+    static let flagClaimDelay: Double = 2
 
-    var chosenBot: BotLevel? { bots.first { $0.id == botChoice } ?? bots.first }
-
-    func openBotPicker() {
-        if bots.isEmpty { loadBots() }
-        if page == .puzzles { closePuzzles() }
-        editingBoard = nil
-        withAnimation(Theme.snap) { showBotPicker = true }
-        turn(to: .play)
-    }
-
-    func closeBotPicker() { withAnimation(Theme.snap) { showBotPicker = false } }
-
-    /// Starts a game against the chosen bot with the chosen clock and colour.
-    func startMatch() {
-        guard let bot = chosenBot else { return }
-        let white = switch colourChoice {
-        case .white: true
-        case .black: false
-        case .random: Bool.random()
-        }
-        newBoard()
-        engineBeforeMatch = live.enabled
-        if live.enabled { setEngine(false) }
-        tags = matchTags(bot: bot, youPlayWhite: white)
-        flipped = !white
-        match = Match(bot: bot, youPlayWhite: white, clock: clockChoice, colourChoice: colourChoice)
-        showBotPicker = false
-        turn(to: .play)
+    /// Puts a new game on this page's board, turned to your side. Play and
+    /// Local never run the engine (isGamePage), so nothing needs switching off.
+    func beginMatch(_ match: Match, tags: [String: String]) {
+        present(LoadedGame(tags: tags, startFen: Self.startFen, plies: [], result: "*"))
+        flipped = !match.youPlayWhite
+        self.match = match
         watchFlag()
-        if !white { botTurn() }
-    }
-
-    func rematch() {
-        guard let match else { return }
-        botChoice = match.bot.id
-        clockChoice = match.clock
-        colourChoice = match.colourChoice
-        startMatch()
     }
 
     func resign() {
         guard let match, match.isRunning else { return }
-        finish(winnerWhite: !match.youPlayWhite, how: "resignation")
+        if case .person = match.opponent { return resignLocalGame() }
+        finishMatch(winnerWhite: !match.youPlayWhite, how: "resignation")
     }
 
     /// Whether it's your move in the running game, wherever the board is looking.
@@ -61,114 +31,122 @@ extension AppState {
     }
 
     /// Whether you may move a piece now: always outside a match; in one, only
-    /// on your turn, from the game's last move.
+    /// on your turn, from the game's last move, and not while it's paused.
     var matchAllowsMove: Bool {
         guard let match, match.isRunning else { return true }
-        return current == match.tip && position?.whiteToMove == match.youPlayWhite
+        return !match.isPaused && current == match.tip && position?.whiteToMove == match.youPlayWhite
     }
 
-    /// A move played from the game's last position, by you or the bot: it
-    /// stops the mover's clock (adding the increment), stamps the clock on
-    /// the move and hands the turn over. The board comes back to the game for
-    /// it, even if you were looking at an earlier move.
-    func commitMatchMove(_ ply: Ply, after parent: Int, animated: Bool = true) {
-        guard var match, match.isRunning, parent == match.tip else { return }
+    /// A move played from the game's last position, by you or your opponent:
+    /// it stops the mover's clock (adding the increment), stamps the clock on
+    /// the move and hands the turn over. `clockLeft` is the mover's own
+    /// reading, for a person's move that came over the network. The board
+    /// comes back to the game for it, even if you were looking at an earlier move.
+    func commitMatchMove(_ ply: Ply, after parent: Int, animated: Bool = true, clockLeft: Double? = nil) {
+        guard var match, match.isRunning, !match.isPaused, parent == match.tip else { return }
         let moverWhite = tree.whiteToMove(parent)
-        let spent = Date().timeIntervalSince(match.turnStarted)
-        let left = match.timeLeft(white: moverWhite) - spent + Double(match.clock.increment)
+        let spent = match.thinking()
+        let left = clockLeft ?? (match.timeLeft(white: moverWhite) - spent + Double(match.clock.increment))
         match.setTimeLeft(left, white: moverWhite)
-        let id = tree.add(ply.withClock(Int(left.rounded(.down))), after: parent)
+        let id = tree.add(match.clock.isTimed ? ply.withClock(Int(left.rounded(.down))) : ply, after: parent)
         thinkTimes[id] = spent
         match.tip = id
         match.turnStarted = Date()
-        if moverWhite != match.youPlayWhite { match.botMoves += 1 }
+        let yours = moverWhite == match.youPlayWhite
+        if !yours { match.botMoves += 1 }
         self.match = match
         go(to: id, animated: animated)
+        if case .person = match.opponent { localMovePlayed(id, yours: yours) }
         afterMatchMove(id)
     }
 
-    /// Ends the game if the move did, or gives the bot its turn.
+    /// Ends the game if the move did, or hands the turn on: a premove of
+    /// yours plays, a bot thinks, a person moves from their own Mac.
     private func afterMatchMove(_ id: Int) {
         let fen = tree[id].fen
+        let history = [tree[GameTree.root].fen] + tree.path(to: id).dropLast().map { tree[$0].fen }
+        let home = boardPage
         Task {
-            guard let info = try? await client.call("inspect", ["fen": fen, "before": ""], as: PositionInfo.self),
-                  let match, match.isRunning, match.tip == id else { return }
-            positions[fen] = info
-            switch info.status {
-            case "checkmate": finish(winnerWhite: !info.whiteToMove, how: "checkmate")
-            case "stalemate": finish(winnerWhite: nil, how: "stalemate")
-            case "insufficient": finish(winnerWhite: nil, how: "insufficient material")
-            default: if info.whiteToMove != match.youPlayWhite { botTurn() } else { playPremove(in: info) }
-            }
+            guard let info = try? await client.call("inspect", ["fen": fen, "before": "", "history": history], as: PositionInfo.self) else { return }
+            onBoard(home) { handOn(after: id, info) }
         }
     }
 
-    /// Asks chess-engine for the bot's move, then lets its clock run for the
-    /// think time it chose before playing it. A move that would land after
-    /// the bot's flag falls is never played: the flag watcher ends the game.
-    private func botTurn() {
-        guard let match, match.isRunning else { return }
-        let parent = match.tip
-        let fen = tree[parent].fen
-        let params: [String: Any] = ["fen": fen, "level": match.bot.id, "baseMs": Int(match.clock.base * 1000),
-                                     "incrementMs": match.clock.increment * 1000, "moveNumber": match.botMoves + 1]
-        let started = match.turnStarted
-        Task {
-            do {
-                let answer = try await client.call("botMove", params, as: BotMove.self)
-                let wait = started.addingTimeInterval(Double(answer.thinkMs) / 1000).timeIntervalSinceNow
-                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-                guard self.match?.isRunning == true, self.match?.tip == parent else { return }
-                let ply = try await client.call("play", ["fen": fen, "uci": answer.uci], as: Ply.self)
-                commitMatchMove(ply, after: parent)
-            } catch {
-                notice = "The bot couldn't move: \(error.localizedDescription)"
-            }
+    private func handOn(after id: Int, _ info: PositionInfo) {
+        guard let match, match.isRunning, match.tip == id else { return }
+        // A repetition depends on the game, not the position: not cached for the board.
+        if info.status != "repetition" { positions[info.fen] = info }
+        if let ending = Self.ending(of: info) { return finishMatch(winnerWhite: ending.winnerWhite, how: ending.how) }
+        if info.whiteToMove == match.youPlayWhite { playPremove(in: info) } else if match.bot != nil { botTurn() }
+    }
+
+    /// How a position ends the game, if it does: who won (nil: a draw) and how.
+    static func ending(of info: PositionInfo) -> (winnerWhite: Bool?, how: String)? {
+        switch info.status {
+        case "checkmate": (!info.whiteToMove, "checkmate")
+        case "stalemate": (nil, "stalemate")
+        case "insufficient": (nil, "insufficient material")
+        case "repetition": (nil, "repetition")
+        case "fifty": (nil, "the 50-move rule")
+        default: nil
         }
     }
 
-    /// Ends the game when the side to move runs out of time.
-    private func watchFlag() {
-        guard let id = match?.id else { return }
+    /// Ends the game when the side to move runs out of time. A person's clock
+    /// is claimed a moment late (flagClaimDelay); a paused game's clocks stand still.
+    /// It watches the game's own board, so a game on a page you've left still flags.
+    func watchFlag() {
+        guard let started = match, started.clock.isTimed else { return }
+        let id = started.id, home = boardPage
         Task {
-            while let match, match.id == id, match.isRunning {
-                let whiteToMove = tree.whiteToMove(match.tip)
-                if match.timeLeft(white: whiteToMove) - Date().timeIntervalSince(match.turnStarted) <= 0 {
-                    var flagged = match
-                    flagged.setTimeLeft(0, white: whiteToMove)
-                    self.match = flagged
-                    finish(winnerWhite: !whiteToMove, how: "time")
-                    return
+            while true {
+                let board = board(of: home)
+                guard let match = board.match, match.id == id, match.isRunning else { return }
+                let whiteToMove = board.tree.whiteToMove(match.tip)
+                let theirs = match.bot == nil && whiteToMove != match.youPlayWhite
+                if match.timeLeft(white: whiteToMove) - match.thinking() <= (theirs ? -Self.flagClaimDelay : 0) {
+                    return onBoard(home) { flag(white: whiteToMove) }
                 }
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
     }
 
-    /// Records the result, gives the engine back and reviews the game.
-    private func finish(winnerWhite: Bool?, how: String) {
+    private func flag(white: Bool) {
+        guard var flagged = match, flagged.isRunning else { return }
+        flagged.setTimeLeft(0, white: white)
+        match = flagged
+        finishMatch(winnerWhite: !white, how: "time")
+    }
+
+    /// Records the result and keeps the game; Review copies it to Analyse (AppState+ReviewCopy).
+    func finishMatch(winnerWhite: Bool?, how: String) {
         guard var match, match.isRunning else { return }
         let result = winnerWhite.map { $0 ? "1-0" : "0-1" } ?? "1/2-1/2"
-        let youWon = winnerWhite == match.youPlayWhite
-        let summary: String
-        let termination: String
-        if let winnerWhite {
-            let winner = winnerWhite ? whiteName : blackName
-            termination = how == "time" ? "\(winner) won on time" : "\(winner) won by \(how)"
-            summary = (youWon ? "You won" : "\(match.bot.name) won") + (how == "time" ? " on time" : " by \(how)")
-        } else {
-            termination = "Game drawn by \(how)"
-            summary = "Draw by \(how)"
-        }
-        match.outcome = Match.Outcome(result: result, termination: termination, summary: summary)
+        match.outcome = Self.outcome(result: result, winnerWhite: winnerWhite, how: how, match: match,
+                                     whiteName: whiteName, blackName: blackName)
         self.match = match
         self.result = result
         tags["Result"] = result
-        tags["Termination"] = termination
-        if engineBeforeMatch { setEngine(true) }
-        celebrateEnding(youWon: youWon, mate: how == "checkmate")
-        recordBotGame()
-        startReview()
+        tags["Termination"] = match.outcome?.termination
+        celebrateEnding(youWon: winnerWhite == match.youPlayWhite, mate: how == "checkmate")
+        switch match.opponent {
+        case .bot: recordBotGame()
+        case .person: localGameEnded(how: how, winnerWhite: winnerWhite)
+        }
+    }
+
+    private static func outcome(result: String, winnerWhite: Bool?, how: String, match: Match,
+                                whiteName: String, blackName: String) -> Match.Outcome {
+        guard let winnerWhite else {
+            let summary = how == "agreement" ? "Draw agreed" : "Draw by \(how)"
+            return Match.Outcome(result: result, termination: "Game drawn by \(how)", summary: summary)
+        }
+        let winner = winnerWhite ? whiteName : blackName
+        let byWhat = how == "time" ? "on time" : "by \(how)"
+        let youWon = winnerWhite == match.youPlayWhite
+        return Match.Outcome(result: result, termination: "\(winner) won \(byWhat)",
+                             summary: (youWon ? "You won" : "\(match.opponent.name) won") + " \(byWhat)")
     }
 
     /// A win throws confetti (with the rumble, which a mate brings on its
@@ -181,28 +159,19 @@ extension AppState {
         if let ply = lastMove { celebrateGameEnd(after: ply) }
     }
 
-    private func matchTags(bot: BotLevel, youPlayWhite: Bool) -> [String: String] {
-        let you = UserDefaults.standard.string(forKey: "chesscomUser").flatMap { $0.isEmpty ? nil : $0 } ?? "You"
-        let date = Self.pgnDate.string(from: Date())
-        return [
-            "Event": Self.botEvent, "Site": "Chess", "Date": date, "Result": "*",
-            "White": youPlayWhite ? you : bot.name, "Black": youPlayWhite ? bot.name : you,
-            youPlayWhite ? "BlackElo" : "WhiteElo": String(bot.rating),
-            "TimeControl": clockChoice.tag,
-        ]
+    /// Your name in a game's tags: your chess.com name if you've given one.
+    var playerName: String {
+        UserDefaults.standard.string(forKey: "chesscomUser").flatMap { $0.isEmpty ? nil : $0 } ?? "You"
     }
 
-    private static let pgnDate: DateFormatter = {
+    static let pgnDate: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy.MM.dd"
         return f
     }()
-
-    /// Marks a game played here against a bot, so saving names it "vs <bot>".
-    static let botEvent = "Bot game"
 }
 
-private extension Ply {
+extension Ply {
     func withClock(_ seconds: Int) -> Ply {
         Ply(san: san, uci: uci, fen: fen, check: check, mate: mate, clock: seconds)
     }

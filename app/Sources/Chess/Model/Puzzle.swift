@@ -83,6 +83,16 @@ struct PuzzleResult: Equatable {
     let solved: Bool
 }
 
+/// One puzzle tried: how it went and what it did to your rating.
+struct PuzzleAttempt: Identifiable, Equatable {
+    let id: Int64
+    let puzzleID: String
+    let solved: Bool
+    let puzzleRating: Int
+    let ratingChange: Int
+    let at: Date
+}
+
 /// What the puzzle panel shows: rating, streak, and the current level's tiles.
 struct PuzzleProgress: Equatable {
     var rating = PuzzleRating.start
@@ -93,6 +103,8 @@ struct PuzzleProgress: Equatable {
     var seen: [String] = []
     /// Results on the current level, oldest first.
     var level: [PuzzleResult] = []
+    /// Every puzzle tried, newest first, for the Puzzles panel.
+    var history: [PuzzleAttempt] = []
 
     /// Every this many puzzles is a level, a screen of the path.
     static let levelSize = 20

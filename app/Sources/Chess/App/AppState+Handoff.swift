@@ -8,9 +8,10 @@ extension AppState {
         if shownGame == nil { saveGame(named: suggestedTitle) }
         guard let shown = shownGame else { return }
         let window = AppState.shared
-        let rows = shown.kind == .bot ? botGames : savedGames
-        if let row = rows.first(where: { $0.id == shown.id }) {
-            shown.kind == .bot ? window.openBotGame(row) : window.openSaved(row)
+        switch shown.kind {
+        case .saved: savedGames.first { $0.id == shown.id }.map(window.openSaved)
+        case .bot: botGames.first { $0.id == shown.id }.map(window.openBotGame)
+        case .local: localGames.first { $0.id == shown.id }.map(window.openLocalGame)
         }
         MainWindow.show(window)
     }

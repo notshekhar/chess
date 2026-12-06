@@ -39,15 +39,35 @@ extension AppState {
         guard !ids.isEmpty, engineName != nil else { return }
         let request = review.request
         let moves = ids.compactMap { tree[$0].ply?.uci }
-        let params: [String: Any] = ["startFen": tree[GameTree.root].fen, "moves": moves, "timeControl": tags["TimeControl"] ?? ""]
+        let params: [String: Any] = ["startFen": tree[GameTree.root].fen, "moves": moves, "timeControl": tags["TimeControl"] ?? "",
+                                     "depth": depths.review]
+        let home = boardPage
         Task {
-            guard let started = try? await client.call("review", params, as: ReviewStarted.self) else { return }
-            if review.request == request {
-                review.id = started.review
-            } else {
-                client.fire("cancelReview", ["review": started.review])
-            }
+            let started = try? await client.call("review", params, as: ReviewStarted.self)
+            onBoard(home) { adopt(started, for: request) }
         }
+    }
+
+    /// The review the board asked for gets its id; one asked for before a
+    /// newer request is cancelled; one that didn't start says so instead of
+    /// leaving the board waiting.
+    private func adopt(_ started: ReviewStarted?, for request: UUID) {
+        guard let started else {
+            if review.request == request { review.failed = true }
+            return
+        }
+        if review.request == request {
+            review.id = started.review
+        } else {
+            client.fire("cancelReview", ["review": started.review])
+        }
+    }
+
+    /// No review for the game on the board (one still being played, whose
+    /// review would give the moves away).
+    func dropReview() {
+        if let id = review.id, review.isRunning { client.fire("cancelReview", ["review": id]) }
+        review = ReviewState()
     }
 
     /// The verdict on the move that led to node id, if the review reached it.
@@ -83,28 +103,37 @@ extension AppState {
         return review.evals[index + 1]
     }
 
-    // Each result goes to the board's review or one running in the
-    // background; anything else belongs to a review that was dropped.
+    // Each result goes to the board running that review (shown or parked on
+    // its page) or to one running in the background; anything else belongs
+    // to a review that was dropped.
 
     func received(_ p: ReviewPosition) {
         if receivedInBackground(p.review, { $0.evals[p.index] = p.eval }) { return }
-        guard review.id == p.review else { return }
-        review.evals[p.index] = p.eval
+        updateReview(p.review) { $0.evals[p.index] = p.eval }
     }
 
     func received(_ m: ReviewMove) {
         if receivedInBackground(m.review, { $0.verdicts[m.index] = m }) { return }
-        guard review.id == m.review else { return }
-        review.verdicts[m.index] = m
         // Kept as it goes, so a review cut short (the app quit, a live game
         // left) picks up where it was instead of starting over.
-        scheduleAutosave()
+        if updateReview(m.review, { $0.verdicts[m.index] = m }) == boardPage { scheduleAutosave() }
     }
 
     func received(_ d: ReviewDone) {
         if backgroundReviews[d.review] != nil { return finishBackgroundReview(d.review, d) }
-        guard review.id == d.review else { return }
-        review.summary = d
-        saveShownGame()
+        guard let page = page(reviewing: d.review) else { return }
+        onBoard(page) {
+            review.summary = d
+            saveShownGame()
+        }
+    }
+
+    /// Applies a result to the board running review `id`, without swapping a
+    /// parked one in (a review sends hundreds). Returns that board's page.
+    @discardableResult
+    private func updateReview(_ id: Int, _ change: (inout ReviewState) -> Void) -> Page? {
+        guard let page = page(reviewing: id) else { return nil }
+        if page == boardPage { change(&review) } else { change(&parkedBoards[page, default: BoardSlot()].review) }
+        return page
     }
 }

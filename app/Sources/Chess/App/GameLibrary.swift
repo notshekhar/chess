@@ -11,6 +11,8 @@ final class GameLibrary {
     var savedGames: [SavedGameRow] = []
     /// Finished bot games, kept automatically.
     var botGames: [SavedGameRow] = []
+    /// Games against people on this network, kept from the first move.
+    var localGames: [SavedGameRow] = []
     /// Moves live games have made since you last looked, by game.
     var unseenMoves: [Int64: Int] = [:]
     /// How far into each live game you've looked, in plies. Unseen moves are

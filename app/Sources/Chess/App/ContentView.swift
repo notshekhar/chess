@@ -13,7 +13,7 @@ struct ContentView: View {
             HStack(spacing: 0) {
                 Rail()
                 if state.showSidebar {
-                    Sidebar().transition(.move(edge: .leading).combined(with: .opacity))
+                    Sidebar()
                 }
                 CurrentPage()
             }
@@ -89,6 +89,7 @@ private struct CurrentPage: View {
             case .analyse: AnalysePage()
             case .play: PlayPage()
             case .puzzles: PuzzlesPage()
+            case .local: LocalPage()
             case .settings: SettingsPage()
             }
         }

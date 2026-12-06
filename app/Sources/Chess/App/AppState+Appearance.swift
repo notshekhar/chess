@@ -29,6 +29,7 @@ extension AppState {
         lineArrows = defaults.bool(forKey: "lineArrows")
         showBookMoves = defaults.bool(forKey: "showBookMoves")
         showLines(Self.savedLineCount)
+        useDepths(EngineDepths.saved())
         let bar = defaults.bool(forKey: "evalBarOnly")
         if bar != evalBarOnly { setEvalBarOnly(bar) }
     }

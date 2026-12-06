@@ -4,8 +4,10 @@ import SwiftUI
 /// The knight in the menu bar, made in AppKit so a click can do the right
 /// thing: with the board popped out it brings that window to the front of
 /// everything; otherwise it drops the menu bar app down under the knight.
-/// Next to the knight: "+3" when live games have moves you haven't seen,
-/// or "LIVE" while any game is still being played.
+/// Next to the knight: "VS" when someone on the network challenges you,
+/// "MOVE" when it's your move in a local game and the window is away, "+3"
+/// when live games have moves you haven't seen, or "LIVE" while any game is
+/// still being played.
 @MainActor
 final class MenuStatusItem: NSObject {
     static let shared = MenuStatusItem()
@@ -43,6 +45,8 @@ final class MenuStatusItem: NSObject {
     }
 
     private static func mark(_ state: AppState) -> String? {
+        if !state.incomingChallenges.isEmpty { return "VS" }
+        if state.yourLocalMove, !(state.onScreen && state.page == .local) { return "MOVE" }
         if state.unseenMoveCount > 0 { return "+\(state.unseenMoveCount)" }
         return state.liveGameCount > 0 ? "LIVE" : nil
     }

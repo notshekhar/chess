@@ -8,6 +8,7 @@ extension AppState {
     var shownGame: (id: Int64, kind: GameStore.Kind, title: String)? {
         if let savedID, let savedTitle { return (savedID, .saved, savedTitle) }
         if let historyID, let row = botGames.first(where: { $0.id == historyID }) { return (historyID, .bot, row.title) }
+        if let historyID, let row = localGames.first(where: { $0.id == historyID }) { return (historyID, .local, row.title) }
         return nil
     }
 

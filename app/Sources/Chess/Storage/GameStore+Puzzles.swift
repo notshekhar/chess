@@ -19,13 +19,22 @@ extension GameStore {
     func puzzleProgress(today: Date = Date()) throws -> PuzzleProgress {
         try withDatabase { db in
             var progress = PuzzleProgress()
-            let results = try db.query("SELECT puzzle_id, solved, rating_after FROM puzzle_attempts ORDER BY id", []) { row in
-                (PuzzleResult(id: columnText(row, 0), solved: sqlite3_column_int(row, 1) == 1), Int(sqlite3_column_int(row, 2)))
+            let rows = try db.query("SELECT id, puzzle_id, solved, puzzle_rating, rating_after, at FROM puzzle_attempts ORDER BY id", []) { row in
+                (id: sqlite3_column_int64(row, 0), result: PuzzleResult(id: columnText(row, 1), solved: sqlite3_column_int(row, 2) == 1),
+                 puzzleRating: Int(sqlite3_column_int(row, 3)), after: Int(sqlite3_column_int(row, 4)),
+                 at: Date(timeIntervalSince1970: sqlite3_column_double(row, 5)))
             }
+            let results = rows.map(\.result)
             progress.attempts = results.count
-            progress.solved = results.filter(\.0.solved).count
-            progress.rating = results.last?.1 ?? PuzzleRating.start
-            progress.level = results.suffix(results.count % PuzzleProgress.levelSize).map(\.0)
+            progress.solved = results.filter(\.solved).count
+            progress.rating = rows.last?.after ?? PuzzleRating.start
+            progress.level = Array(results.suffix(results.count % PuzzleProgress.levelSize))
+            // Each attempt's change is from the rating the one before it left.
+            let before = [PuzzleRating.start] + rows.map(\.after).dropLast()
+            progress.history = zip(rows, before).map { row, rating in
+                PuzzleAttempt(id: row.id, puzzleID: row.result.id, solved: row.result.solved, puzzleRating: row.puzzleRating,
+                              ratingChange: row.after - rating, at: row.at)
+            }.reversed()
             progress.seen = try db.query("SELECT DISTINCT puzzle_id FROM puzzle_attempts", []) { columnText($0, 0) }
             let days = try db.query("SELECT DISTINCT date(at, 'unixepoch', 'localtime') FROM puzzle_attempts WHERE solved = 1", []) { columnText($0, 0) }
             progress.streak = Self.streak(of: Set(days), today: today)

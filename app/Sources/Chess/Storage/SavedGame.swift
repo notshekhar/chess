@@ -47,6 +47,8 @@ struct SavedGame: Codable {
     var liveLink: String? = nil
     /// GameTree.gameEnd, by saved node id. Optional: most games have none.
     var gameEnd: Int? = nil
+    /// A game against a person on this network: who, your colour, the clocks.
+    var local: LocalGameRecord? = nil
 }
 
 extension SavedGame {
@@ -62,14 +64,14 @@ extension SavedGame {
         let kept = review.map { Review(nodes: $0.nodes, evals: $0.evals, verdicts: $0.verdicts, summary: added > 0 ? nil : $0.summary, rules: $0.rules) }
         let updated = SavedGame(startFen: startFen, entries: tree.entries, current: current, tags: game.tags,
                                 result: stillLive ? "*" : game.result, flipped: flipped, review: kept, analyses: analyses,
-                                thinkTimes: thinkTimes, liveLink: stillLive ? liveLink : nil, gameEnd: tree.gameEnd)
+                                thinkTimes: thinkTimes, liveLink: stillLive ? liveLink : nil, gameEnd: tree.gameEnd, local: local)
         return (updated, added)
     }
 
     /// The same game with another review, for a review that finished in the background.
     func with(review: Review) -> SavedGame {
         SavedGame(startFen: startFen, entries: entries, current: current, tags: tags, result: result,
-                  flipped: flipped, review: review, analyses: analyses, thinkTimes: thinkTimes, liveLink: liveLink, gameEnd: gameEnd)
+                  flipped: flipped, review: review, analyses: analyses, thinkTimes: thinkTimes, liveLink: liveLink, gameEnd: gameEnd, local: local)
     }
 }
 

@@ -11,34 +11,17 @@ extension AppState {
     static let puzzleTakeBackDelay: Duration = .milliseconds(700)
 
     func openPuzzles() {
-        showBotPicker = false
         editingBoard = nil
         refreshPuzzleProgress()
         turn(to: .puzzles)
         if puzzle == nil { nextPuzzle() }
     }
 
-    /// Back to the analysis cards, with the puzzle's position still on the board.
-    func closePuzzles() {
-        turn(to: .analyse)
-        if let session = puzzle, !session.isOver { puzzle = nil }
-        restoreEngineAfterPuzzle()
-    }
+    /// Back to Analyse; the puzzle waits on its own page.
+    func closePuzzles() { turn(to: .analyse) }
 
-    /// Another game is coming onto the board: the puzzle and its panel go.
-    func leavePuzzles() {
-        guard puzzle != nil || page == .puzzles else { return }
-        puzzle = nil
-        if page == .puzzles { page = .analyse }
-        restoreEngineAfterPuzzle()
-    }
-
-    /// Leaves the panel to analyse the finished puzzle with the engine.
-    func analysePuzzle() {
-        turn(to: .analyse)
-        restoreEngineAfterPuzzle()
-        startReview()
-    }
+    /// The finished puzzle, copied onto Analyse to look at with the engine.
+    func analysePuzzle() { showOnAnalyse(snapshot) }
 
     func nextPuzzle() {
         let query: [String: Any] = ["rating": puzzleProgress.rating, "theme": puzzleTheme, "seen": puzzleProgress.seen]
@@ -72,9 +55,8 @@ extension AppState {
         Task {
             do {
                 let next = try await client.call(method, params, as: Puzzle.self)
-                // Left Puzzles while it was on its way (opened a game, say): it isn't wanted now.
-                guard page == .puzzles else { return }
-                start(next, retry: retry)
+                // It's the Puzzles page's, even if you've turned to another meanwhile.
+                onBoard(.puzzles) { start(next, retry: retry) }
             } catch {
                 notice = error.localizedDescription
             }
@@ -83,16 +65,11 @@ extension AppState {
 
     /// Sets the puzzle's position, your side at the bottom, then plays the opponent's move.
     private func start(_ next: Puzzle, retry: Bool = false) {
-        if !puzzleHoldsEngine {
-            engineBeforePuzzle = live.enabled
-            puzzleHoldsEngine = true
-        }
         // The puzzle comes first, so no search (not even the eval bar's) sees its position.
         var session = PuzzleSession(puzzle: next)
         session.isRetry = retry
         session.recorded = retry
         puzzle = session
-        setEngine(false)
         present(LoadedGame(tags: ["Event": "Puzzle \(next.id)", "Site": "lichess.org/training/\(next.id)"],
                            startFen: next.fen, plies: [], result: "*"))
         flipped = !next.solverIsWhite
@@ -131,27 +108,33 @@ extension AppState {
     /// The opponent's next move from the solution.
     private func playPuzzleReply() {
         guard let session = puzzle, let uci = session.expected else { return }
-        let tip = session.tip
+        let tip = session.tip, home = boardPage
         Task {
             try? await Task.sleep(for: Self.puzzleReplyDelay)
-            guard var session = puzzle, session.tip == tip,
-                  let ply = try? await client.call("play", ["fen": tree[tip].fen, "uci": uci], as: Ply.self) else { return }
-            let id = tree.add(ply, after: tip)
-            if current == tip { go(to: id) } else { inspect(id) }
-            session.tip = id
-            session.step += 1
-            session.phase = .solving
-            puzzle = session
+            guard let fen = onBoard(home, { puzzle?.tip == tip ? tree[tip].fen : nil }),
+                  let ply = try? await client.call("play", ["fen": fen, "uci": uci], as: Ply.self) else { return }
+            onBoard(home) {
+                guard var session = puzzle, session.tip == tip else { return }
+                let id = tree.add(ply, after: tip)
+                if current == tip { go(to: id) } else { inspect(id) }
+                session.tip = id
+                session.step += 1
+                session.phase = .solving
+                puzzle = session
+            }
         }
     }
 
     private func takeBack(to parent: Int) {
+        let home = boardPage
         Task {
             try? await Task.sleep(for: Self.puzzleTakeBackDelay)
-            guard var session = puzzle, session.phase == .wrong else { return }
-            go(to: parent)
-            session.phase = .solving
-            puzzle = session
+            onBoard(home) {
+                guard var session = puzzle, session.phase == .wrong else { return }
+                go(to: parent)
+                session.phase = .solving
+                puzzle = session
+            }
         }
     }
 
@@ -174,17 +157,22 @@ extension AppState {
         missPuzzle()
         let rest = Array(session.puzzle.moves[session.step...])
         var parent = session.tip
+        let home = boardPage
+        if current != parent { go(to: parent) }
         Task {
-            if current != parent { go(to: parent) }
             for uci in rest {
                 try? await Task.sleep(for: Self.puzzleReplyDelay)
-                guard puzzle?.puzzle.id == session.puzzle.id,
-                      let ply = try? await client.call("play", ["fen": tree[parent].fen, "uci": uci], as: Ply.self) else { return }
-                parent = tree.add(ply, after: parent)
-                go(to: parent)
+                guard let fen = onBoard(home, { puzzle?.puzzle.id == session.puzzle.id ? tree[parent].fen : nil }),
+                      let ply = try? await client.call("play", ["fen": fen, "uci": uci], as: Ply.self) else { return }
+                onBoard(home) {
+                    parent = tree.add(ply, after: parent)
+                    go(to: parent)
+                }
             }
-            puzzle?.tip = parent
-            restoreEngineAfterPuzzle()
+            onBoard(home) {
+                puzzle?.tip = parent
+                restartAnalysis()
+            }
         }
     }
 
@@ -199,7 +187,8 @@ extension AppState {
     private func finishPuzzle() {
         if puzzle?.missed == false { record(solved: true) }
         celebrateSolve()
-        restoreEngineAfterPuzzle()
+        // Solved: engineRunning lets the engine at the position now.
+        restartAnalysis()
     }
 
     /// A solved puzzle gets the brilliant move's board effect in green around
@@ -247,12 +236,6 @@ extension AppState {
         if let progress = try? store.puzzleProgress() { puzzleProgress = progress }
     }
 
-    /// Gives the engine back as it was before the first puzzle.
-    private func restoreEngineAfterPuzzle() {
-        guard puzzleHoldsEngine else { return }
-        puzzleHoldsEngine = false
-        if engineBeforePuzzle, !live.enabled { setEngine(true) } else { restartAnalysis() }
-    }
 }
 
 extension AppState {

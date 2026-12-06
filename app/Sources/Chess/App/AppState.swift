@@ -27,7 +27,7 @@ final class AppState {
         self.role = role
         self.library = library
     }
-    static let startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    nonisolated static let startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
     let client = EngineClient()
     var engineName: String?
@@ -69,6 +69,14 @@ final class AppState {
     // Which page the window shows (Page.swift), and where Appearance goes back to.
     var page = Page.analyse
     var pageBeforeSettings = Page.analyse
+    /// The section Settings shows (SettingsNav).
+    var settingsSection = SettingsSection.appearance
+    /// Whose board the properties above hold: the page shown, or the last
+    /// board page before Settings. The other pages' boards wait here (BoardSlot).
+    @ObservationIgnored var boardPage = Page.analyse
+    var parkedBoards: [Page: BoardSlot] = [:]
+    /// A parked board is swapped in for a moment (onBoard): no search starts for it.
+    @ObservationIgnored var workingOffscreen = false
 
     // Appearance: the board, pieces and sounds in use, and every one to pick
     // from (AppState+Appearance). Your own live under ~/.chess.
@@ -105,7 +113,6 @@ final class AppState {
     var premoves: [Premove] = []
     /// The Play page shows the bot picker (it always does before a game).
     var showBotPicker = false
-    @ObservationIgnored var engineBeforeMatch = false
     var botChoice = UserDefaults.standard.string(forKey: "botLevel") ?? "club" {
         didSet { UserDefaults.standard.set(botChoice, forKey: "botLevel") }
     }
@@ -116,17 +123,30 @@ final class AppState {
         didSet { UserDefaults.standard.set(colourChoice.rawValue, forKey: "botColour") }
     }
 
+    // Playing people on this network (AppState+Lan).
+    var incomingChallenges: [LanChallenge] = []
+    var outgoingChallenge: LanChallenge?
+    /// The local game on the board, beside its Match.
+    var localSession: LocalSession?
+    /// A kept local game's record, opened from the games list: saved back with it.
+    @ObservationIgnored var keptLocalRecord: LocalGameRecord?
+    var lanClock = MatchClock.presets.first { $0.label == UserDefaults.standard.string(forKey: "lanClock") } ?? MatchClock(minutes: 10, increment: 0) {
+        didSet { UserDefaults.standard.set(lanClock.label, forKey: "lanClock") }
+    }
+    var lanColour = PlayColour(rawValue: UserDefaults.standard.string(forKey: "lanColour") ?? "") ?? .random {
+        didSet { UserDefaults.standard.set(lanColour.rawValue, forKey: "lanColour") }
+    }
+
     // Puzzles.
     var puzzle: PuzzleSession?
     var puzzleProgress = PuzzleProgress()
     var puzzleTheme = UserDefaults.standard.string(forKey: "puzzleTheme") ?? "" {
         didSet { UserDefaults.standard.set(puzzleTheme, forKey: "puzzleTheme") }
     }
-    @ObservationIgnored var engineBeforePuzzle = false
-    /// The engine was switched off for a puzzle and is owed back.
-    @ObservationIgnored var puzzleHoldsEngine = false
 
     var live = LiveState()
+    /// How deep each search goes (Settings > Engine and Review).
+    var depths = EngineDepths.saved()
     /// With the engine off, still search for the eval bar (no lines or arrows).
     var evalBarOnly = UserDefaults.standard.bool(forKey: "evalBarOnly") {
         didSet { UserDefaults.standard.set(evalBarOnly, forKey: "evalBarOnly") }
@@ -160,6 +180,12 @@ final class AppState {
         get { library.botGames }
         set { library.botGames = newValue }
     }
+    /// Games against people on this network, finished or waiting to resume.
+    var localGames: [SavedGameRow] {
+        get { library.localGames }
+        set { library.localGames = newValue }
+    }
+    /// The kept bot or local game on the board.
     var historyID: Int64?
     /// A save of the game on the board waiting for changes to settle (AppState+Autosave).
     @ObservationIgnored var autosave: Task<Void, Never>?
@@ -167,7 +193,7 @@ final class AppState {
         didSet { UserDefaults.standard.set(showSidebar, forKey: "showSidebar") }
     }
 
-    func toggleSidebar() { withAnimation(Theme.snap) { showSidebar.toggle() } }
+    func toggleSidebar() { showSidebar.toggle() }
     @ObservationIgnored private(set) lazy var chessCom = OnlineBrowser(site: .chessCom, client: client)
     @ObservationIgnored private(set) lazy var lichess = OnlineBrowser(site: .lichess, client: client)
     /// A live game being followed, if the board shows one. Saved with the
@@ -207,6 +233,8 @@ final class AppState {
             engineProblem = "chess-engine not found"
             return
         }
+        // Only the window's board plays on the network; a screenshot run stays off it.
+        if role == .window, !WindowShot.asked { startLan() }
         Task {
             do {
                 engineName = try await client.call("hello", as: Hello.self).engine

@@ -11,7 +11,8 @@ extension AppState {
 
     func canPick(_ square: Int) -> Bool {
         if isPremoveTurn { return canPremove(square) }
-        guard matchAllowsMove, puzzleAllowsMove, let position, !position.isOver, let code = placement(of: fen)[square] else { return false }
+        // Play and Local boards take moves only in their running game.
+        guard !isGamePage || match?.isRunning == true, matchAllowsMove, puzzleAllowsMove, let position, !position.isOver, let code = placement(of: fen)[square] else { return false }
         return code.hasPrefix(position.whiteToMove ? "w" : "b")
     }
 
@@ -74,19 +75,25 @@ extension AppState {
         let parent = current
         let fen = fen
         let spent = Date().timeIntervalSince(turnStarted)
+        let home = boardPage
         Task {
             do {
                 let ply = try await client.call("play", ["fen": fen, "uci": uci], as: Ply.self)
-                if let match, match.isRunning, parent == match.tip { return commitMatchMove(ply, after: parent, animated: animated) }
-                if let puzzle, !puzzle.isOver, parent == puzzle.tip { return commitPuzzleMove(ply, after: parent, animated: animated) }
-                let id = tree.add(ply, after: parent)
-                recordThinkTime(spent, for: id)
-                go(to: id, animated: animated)
+                onBoard(home) { commit(ply, after: parent, spent: spent, animated: animated) }
             } catch {
                 notice = error.localizedDescription
                 redrawPieces(animated: true)
             }
         }
+    }
+
+    /// A move you made lands in the game it was made in: the match, the puzzle, or the tree.
+    private func commit(_ ply: Ply, after parent: Int, spent: TimeInterval, animated: Bool) {
+        if let match, match.isRunning, parent == match.tip { return commitMatchMove(ply, after: parent, animated: animated) }
+        if let puzzle, !puzzle.isOver, parent == puzzle.tip { return commitPuzzleMove(ply, after: parent, animated: animated) }
+        let id = tree.add(ply, after: parent)
+        recordThinkTime(spent, for: id)
+        go(to: id, animated: animated)
     }
 
     /// Plays an engine line up to and including its index-th move.
@@ -95,15 +102,19 @@ extension AppState {
         guard index < pv.count, match?.isRunning != true else { return }
         let start = current
         let startFen = fen
+        let home = boardPage
         Task {
-            var parent = start
+            var plies: [Ply] = []
             var fen = startFen
             for uci in pv[...index] {
                 guard let ply = try? await client.call("play", ["fen": fen, "uci": uci], as: Ply.self) else { break }
-                parent = tree.add(ply, after: parent)
+                plies.append(ply)
                 fen = ply.fen
             }
-            go(to: parent)
+            onBoard(home) {
+                let end = plies.reduce(start) { parent, ply in tree.add(ply, after: parent) }
+                go(to: end)
+            }
         }
     }
 

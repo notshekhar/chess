@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The settings column (⌘,): the board colours, the pieces and the sounds —
-/// built-in first, then yours, each with a "+" to add one — then the
-/// switches (SettingsSwitches). The preview beside it (SettingsPreview) shows what's picked.
+/// The settings column (⌘,): the section picked in the panel (SettingsNav).
+/// Appearance is the board colours, the pieces and the sounds — built-in
+/// first, then yours, each with a "+" to add one; the others are switches
+/// (SettingsSwitches). The preview beside it (SettingsPreview) shows what's picked.
 struct SettingsPanel: View {
     @Environment(AppState.self) private var state
 
@@ -14,15 +15,8 @@ struct SettingsPanel: View {
                     .id(board.id)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        BoardSection { state.editingBoard = $0 }
-                        PieceSection()
-                        SoundSection()
-                        GeneralSection()
-                        EngineSection()
-                        ReviewSection()
-                    }
-                    .padding(.bottom, 4)
+                    VStack(alignment: .leading, spacing: 18) { section }
+                        .padding(.bottom, 4)
                 }
                 .scrollIndicators(.never)
             }
@@ -32,9 +26,22 @@ struct SettingsPanel: View {
         .animation(Theme.snap, value: state.editingBoard)
     }
 
+    /// The section picked in the panel beside the rail (SettingsNav).
+    @ViewBuilder private var section: some View {
+        switch state.settingsSection {
+        case .appearance:
+            BoardSection { state.editingBoard = $0 }
+            PieceSection()
+            SoundSection()
+        case .engine: EngineSection()
+        case .review: ReviewSection()
+        case .general: GeneralSection()
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: "gearshape.fill").foregroundStyle(Theme.accentSoft)
+            Image(systemName: state.settingsSection.symbol).foregroundStyle(Theme.accentSoft)
             Text(title)
                 .font(Theme.ui(15, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
             Spacer()
@@ -42,7 +49,7 @@ struct SettingsPanel: View {
     }
 
     private var title: String {
-        guard let board = state.editingBoard else { return "Settings" }
+        guard let board = state.editingBoard else { return state.settingsSection.title }
         // The draft's name changes as you type, so ask whether it was saved before.
         return state.boardThemes.contains { $0.id == board.id } ? "Edit board" : "New board"
     }
@@ -193,7 +200,8 @@ private struct SoundRow: View {
     }
 }
 
-private struct Hint: View {
+/// A line of small print under a setting.
+struct Hint: View {
     let text: String
     init(_ text: String) { self.text = text }
 

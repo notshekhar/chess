@@ -8,7 +8,7 @@ extension AppState {
     func recordBotGame() {
         guard let match, let outcome = match.outcome else { return }
         do {
-            historyID = try store.save(snapshot, title: Self.historyTitle(outcome.summary, bot: match.bot.name),
+            historyID = try store.save(snapshot, title: Self.historyTitle(outcome.summary, opponent: match.opponent.name),
                                        moves: tree.mainline.count, id: nil, kind: .bot)
         } catch {
             notice = error.localizedDescription
@@ -16,27 +16,18 @@ extension AppState {
         refreshSaved()
     }
 
+    /// A finished bot game opens on Play, unless a game is being played there.
     func openBotGame(_ row: SavedGameRow) {
-        openSaved(row)
-        // It's history, not a save: ⌘S makes a save of its own.
-        savedID = nil
-        savedTitle = nil
-        historyID = row.id
-    }
-
-    /// Review from the game-over card: the engine on, back to the first move,
-    /// so the badges, verdicts and graph can be stepped through.
-    func reviewBotGame() {
-        match?.cardDismissed = true
-        if !live.enabled { setEngine(true) }
-        first()
+        guard match(on: .play)?.isRunning != true else { return notice = "Finish the game on Play first." }
+        showBotPicker = false
+        openHistory(row, on: .play)
     }
 
     func dismissGameOverCard() { match?.cardDismissed = true }
 
-    /// "Won vs Club", "Lost vs Rookie", "Drew vs Expert".
-    static func historyTitle(_ summary: String, bot: String) -> String {
+    /// "Won vs Club", "Lost vs Rookie", "Drew vs Rahul".
+    static func historyTitle(_ summary: String, opponent: String) -> String {
         let word = summary.hasPrefix("You won") ? "Won" : summary.hasPrefix("Draw") ? "Drew" : "Lost"
-        return "\(word) vs \(bot)"
+        return "\(word) vs \(opponent)"
     }
 }

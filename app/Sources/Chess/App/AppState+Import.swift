@@ -72,6 +72,7 @@ extension AppState {
     /// Resets the board and everything about the last game to `game`.
     func present(_ game: LoadedGame) {
         leaveShownGame()
+        keptLocalRecord = nil
         var tree = GameTree(startFen: game.startFen)
         var parent = GameTree.root
         for ply in game.plies { parent = tree.add(ply, after: parent) }

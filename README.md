@@ -26,10 +26,17 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
 
 - **The window** is laid out like loop's desktop app: an icon rail down the
   left edge for the places (**⌘1** Analyse, **⌘2** Play a bot, **⌘3**
-  Puzzles, Settings at the foot), the games
-  panel beside it (**⌘B**: New game, paste, chess.com and Lichess, then
-  your saved games with their age), and a top strip with where you are as a
+  Puzzles, **⌘4** Play on this network, Settings at the foot), the page's
+  games panel beside it (**⌘B**), and a top strip with where you are as a
   breadcrumb ("Analyse / Carlsen vs Nakamura") and only this game's actions.
+  **Each page is its own board**: Analyse, Play, Local and Puzzles each keep
+  their game, position and review as you left them, and a bot or network
+  game keeps going (bot replies, their moves, clocks) while you're on
+  another page. Each has its own games panel: Analyse lists your saved
+  games (with New game, paste, chess.com and Lichess), Play your bot games,
+  Local your network games. Puzzles lists every puzzle you've tried
+  (solved or missed, its rating, your rating's change; click to try it
+  again) under Next puzzle and Daily puzzle, and Settings lists its sections.
 - **⌘I** paste a PGN or FEN · **⇧⌘I** pick a chess.com player's game ·
   **⌥⌘I** pick a Lichess player's game · **⇧⌘V** load straight from the clipboard · **⌘O** open a `.pgn` ·
   **⌘N** new board · or drop a `.pgn` on the window.
@@ -57,6 +64,23 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   ends. A live game open in the window or the menu bar app syncs only
   there, never twice. A chess.com player's own live game can't be followed: chess.com
   only publishes it once it's over.
+- **Play on this network** (⌘4): turn on **Be visible** and everyone on
+  the same Wi-Fi with Chess open and visible shows up (Bonjour,
+  `_chessboard._tcp`, port 47123), with their local IP; yours is at the top
+  (click your name to change it). Pick a clock (or **No clock**) and a
+  colour, then **Challenge**: they get **Accept** / **Decline** for 60 s, and
+  the menu bar knight shows **VS**. Where a network hides people from each
+  other, type their IP under **Connect by address**. In the game there's no
+  engine, eval bar or review, just **Offer draw**, **Resign** (asks once
+  more) and **Abort** before both have moved; the dot by their name says
+  whether they're connected. The game is saved the moment it's accepted and
+  after every move, and each side's app checks every move with the Go rules.
+  If either side quits or drops off, both clocks stop; it picks up with
+  **Resume** under **Unfinished games** (missed moves catch up), and after a
+  minute away you can claim the win. When it ends: **Review** (a saved copy,
+  reviewed on Analyse, as for bot games), **Rematch** (colours swap), and
+  the game lists in Local's **Local games** panel. macOS asks
+  once for Local Network permission the first time you turn it on.
 - **Imported games** keep the game as played: moves tried after its last
   move are variations too. A game that ends without a mate gets its stamp
   and a chime, live or when you step onto its last move: **DRAW** half
@@ -71,19 +95,19 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   whose move it is, and the bot's move brings the board back to the game. From 1400
   up the bots are Stockfish's own UCI_Elo; below that they sample Stockfish's
   top moves at low depth with a chance of a random move (ratings estimated).
-  The live engine is switched off while you play and back on after (turn
-  on **Eval bar** in the engine card, or ⇧⌘B, to keep just the bar moving
-  with the engine off: Stockfish searches one line quietly, no lines or
-  arrows; never during an unsolved puzzle); when
-  the game ends the review runs, so the full analysis is there. Resign,
-  Rematch, or pick another bot from the card above the engine. Winning
+  Play never shows the engine, eval bar or review (turn on **Eval bar** in
+  the engine card, or ⇧⌘B, to keep just the bar moving on Analyse with the
+  engine off: Stockfish searches one line quietly, no lines or arrows;
+  never during an unsolved puzzle). Resign, Rematch, or pick another bot
+  from the card beside the board. Winning
   throws confetti over the board with the trackpad rumble; a draw gets the effect in
-  grey and a DRAW stamp that settles with a wobble. When it ends, a card on the board says how (with **Review game**: engine on, back
-  to move one, so the badges and verdicts can be stepped through), and the
-  game is kept in the games panel's **BOT GAMES** list ("Won vs Club", a
-  green, red or grey dot), updated with its review once that finishes;
-  click one to reopen it reviewed. Bot games live in the same table as
-  saves (`games.kind = 'bot'`).
+  grey and a DRAW stamp that settles with a wobble. When it ends, a card on the board says how, and the
+  game is kept in Play's **Bot games** list ("Won vs Club", a green, red or
+  grey dot); click one to see it again on Play. **Review** (on that card or
+  a game from the list) copies the game into your saved games once and opens
+  it on Analyse, reviewed; Review again lands on the same copy
+  (`games.copy_of`). Bot games live in the same table as saves
+  (`games.kind = 'bot'`).
   **Premoves**, as on chess.com: while the bot thinks, move your pieces
   ahead, as many moves as you like, each only to a square one bot move
   could make it legal on (lichess.org's rule: not through two pieces or your
@@ -121,10 +145,9 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   engine search so far. Reopening shows it all at once; Stockfish only runs
   on positions it hasn't searched (new lines), or for more depth or lines
   than were stored. Saving again updates the same game (under the name you give).
-  The games panel (**⌘B** to show or hide) lists your games under a scope
-  menu, as loop's desktop scopes threads to a project: **All games**,
-  **Saved games** or **Bot games**, each with its count, newest first, with
-  a filter; click one to reopen it, right-click to delete.
+  The games panel (**⌘B** to show or hide) lists the page's games with
+  their count, newest first, with a filter; click one to reopen it on that
+  page, right-click to delete.
 - **Menu bar**: the knight opens a small Chess app of its own. It has its
   own board, game, engine, page and puzzles, so nothing you do there moves
   the window, and the window doesn't move it. They share your games (saves,
@@ -191,11 +214,14 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   castling, trades, material won, new attacks, saving a piece, or for a
   mistake what it loses and what was better, shown as a green arrow). Worked
   out from the board and Stockfish's lines in `internal/review/ideas.go`.
-- **Settings** (**⌘,**, the gear at the rail's foot) is its own page:
-  board colours, pieces and sounds in a column on the left, then General
-  (sounds), Engine (on/off, eval bar, 1–5 lines, arrows for every line)
-  and Review (show book moves), and on the right a big preview board in
-  what you've picked, with buttons to hear each sound. Each list has a **+** for your own:
+- **Settings** (**⌘,**, the gear at the rail's foot) is its own page, its
+  sections in the panel: **Appearance** (board colours, pieces and sounds),
+  **Engine** (on/off, eval bar, 1–5 lines, arrows for every line, and the
+  depths: where the engine stops, how far **Go deeper** goes, and the eval
+  bar's quiet search with the engine off), **Review** (review depth, 10–24;
+  a 90-move game took 10 s at 14, 32 s at 18, 2 min 17 s at 22 here; show
+  book moves) and **General** (sounds), with a big preview board on the
+  right in what you've picked and buttons to hear each sound. Each list has a **+** for your own:
   - a **board**: a name and four colours (light and dark squares, the
     last-move tint on each), from swatches or typed as hex, drawn live on the preview;
   - **pieces**: a folder of twelve images named `wK wQ wR wB wN wP bK bQ bR
@@ -234,13 +260,14 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
 
 The review runs in the background as soon as a game loads (depth 18,
 MultiPV 2, on its own Stockfish process so the live engine never waits).
+Every rule, with examples, is in [MOVE_RATINGS.md](MOVE_RATINGS.md).
 Verdicts follow Chess.com's published rules, rebuilt from their help pages
 and the open reviewers (WintrChess, En Croissant, open-brilly-finder):
 
 - **Forced**: the only legal move.
 - **Book** (only with Settings → Review → "Show book moves", off by
   default): the position after the move is in Lichess's opening set
-  (`internal/opening`, CC0, about 3,500 named openings); the comment names
+  (`internal/opening`, CC0, about 3,900 named openings); the comment names
   the opening. Every move is graded as usual and theory is only tagged
   with its opening, so the switch changes what shows without a new review.
 - **Brilliant**: the engine's own move that newly offers a knight, bishop,
@@ -309,7 +336,8 @@ CHESS_SHOT=/tmp/shot.png CHESS_SHOT_PGN=game.pgn CHESS_SHOT_PLY=20 \
 # CHESS_SHOT_OPEN=<title words> opens that saved game; the log line ends with both clocks.
 # CHESS_SHOT_QUICK=/tmp/quick.png also draws the menu bar app, on CHESS_SHOT_MENU_TAB=games|board|puzzles;
 # CHESS_SHOT_MENU_GAME=1 opens the newest save on its board.
-# CHESS_SHOT_SETTINGS=list|edit|custom opens Settings (point CHESS_HOME at a temp folder).
+# CHESS_SHOT_SETTINGS=list|edit|custom|engine|review|general opens Settings, or that section (point CHESS_HOME at a temp folder).
+# CHESS_SHOT_LAN=lobby|challenge|game|over opens Local play against a second app on loopback, no Bonjour (temp CHESS_HOME).
 ```
 
 To refresh the puzzles: download `lichess_db_puzzle.csv.zst` from

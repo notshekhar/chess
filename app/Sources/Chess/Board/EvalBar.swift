@@ -28,5 +28,8 @@ struct EvalBar: View {
         }
         .animation(.spring(response: 0.5, dampingFraction: 0.9), value: white)
         .help("Evaluation: \(score.label)")
+        // Hidden, not removed, so the board keeps its place.
+        .opacity(state.isGamePage ? 0 : 1)
+        .allowsHitTesting(!state.isGamePage)
     }
 }

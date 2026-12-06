@@ -1,68 +1,73 @@
 import SwiftUI
 
-/// The games panel beside the rail (⌘B), as in loop's desktop app: its
-/// title, the ways a game starts or comes in as plain rows, then one list of
-/// games under a scope menu (all, saved or bot games) with each game's age.
-/// Clicking a game opens it exactly as it was saved.
+/// The panel beside the rail (⌘B), as in loop's desktop app: "Chess", then
+/// what the page shown puts there: its games (GamesPanel), the puzzles
+/// you've tried (PuzzlesPanel), or the settings' sections (SettingsNav).
+/// Every page has one, so the panel never comes and goes as you change page.
 struct Sidebar: View {
     @Environment(AppState.self) private var state
-    @State private var filter = ""
-    @AppStorage("gameScope") private var scope = GameScope.saved
     static let width: CGFloat = 256
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Chess").font(Theme.ui(17, .semibold)).foregroundStyle(Theme.text)
                 .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 12)
-            actions.padding(.horizontal, 8)
-            GameScopeMenu(scope: $scope).padding(.horizontal, 8).padding(.top, 14)
-            FilterField(text: $filter).padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
-            ScrollView { list.padding(.bottom, 12) }
-                .scrollIndicators(.never)
+            content.id(state.page)
         }
         .frame(width: Self.width)
-        .frame(maxHeight: .infinity)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.sidebar, ignoresSafeAreaEdges: [])
         .overlay(alignment: .trailing) { Rectangle().fill(Theme.hairline).frame(width: 1) }
+        // It changes with the page in place: no slide, no fade.
+        .transaction { $0.animation = nil }
     }
 
-    private var actions: some View {
-        VStack(spacing: 1) {
-            PanelRow(symbol: "plus", title: "New game", keys: "⌘N") { state.newBoard() }
-            PanelRow(symbol: "doc.text", title: "Paste PGN or FEN", keys: "⌘I") { state.openImport(.paste) }
-            PanelRow(symbol: "globe", title: "chess.com games", keys: "⇧⌘I") { state.openImport(.chessCom) }
-            PanelRow(symbol: "globe.europe.africa", title: "Lichess games", keys: "⌥⌘I") { state.openImport(.lichess) }
-        }
-    }
-
-    /// The scope's games (filtered), or a hint when it has none.
-    @ViewBuilder private var list: some View {
-        let games = state.games(in: scope)
-        let shown = matching(games)
-        if games.isEmpty {
-            hint(scope.empty)
-        } else if shown.isEmpty {
-            hint("No matches")
+    @ViewBuilder private var content: some View {
+        if let games = state.page.games {
+            GamesPanel(scope: games)
+        } else if state.page == .puzzles {
+            PuzzlesPanel()
         } else {
-            LazyVStack(spacing: 1) { ForEach(shown) { ListedGameItem(game: $0) } }
-                .padding(.horizontal, 8)
+            SettingsNav()
         }
-    }
-
-    private func hint(_ text: String) -> some View {
-        Text(text).font(Theme.ui(11.5)).foregroundStyle(Theme.faint)
-            .padding(.horizontal, 18).padding(.top, 4)
-    }
-
-    private func matching(_ games: [ListedGame]) -> [ListedGame] {
-        let words = filter.lowercased().split(separator: " ")
-        guard !words.isEmpty else { return games }
-        return games.filter { game in words.allSatisfy { game.row.title.lowercased().contains($0) } }
     }
 }
 
+/// A panel list's name, icon and count above it.
+struct ListTitle: View {
+    let symbol: String
+    let title: String
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).frame(width: 16)
+            Text(title).font(Theme.ui(12.5, .medium))
+            Text("\(count)").font(Theme.ui(11).monospacedDigit()).foregroundStyle(Theme.faint)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Theme.text)
+        .padding(.horizontal, 10).frame(height: 30)
+    }
+}
+
+/// What a panel list says when it's empty or nothing matches.
+struct PanelHint: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(Theme.ui(11.5)).foregroundStyle(Theme.faint)
+            .padding(.horizontal, 18).padding(.top, 4)
+    }
+}
+
+/// The words typed in a panel's filter, each found in `title`.
+func matches(_ title: String, filter: String) -> Bool {
+    filter.lowercased().split(separator: " ").allSatisfy { title.lowercased().contains($0) }
+}
+
 /// One of the panel's actions: an icon, what it does, and its keys on hover.
-private struct PanelRow: View {
+struct PanelRow: View {
     let symbol: String
     let title: String
     let keys: String
@@ -89,14 +94,15 @@ private struct PanelRow: View {
 }
 
 /// A search-style filter box.
-private struct FilterField: View {
+struct FilterField: View {
     @Binding var text: String
+    var prompt = "Filter games"
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.faint)
-            TextField("Filter games", text: $text)
+            TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
                 .font(Theme.ui(12.5))
                 .focused($focused)
@@ -117,6 +123,6 @@ struct SidebarToggle: View {
     var body: some View {
         Button { state.toggleSidebar() } label: { Image(systemName: "sidebar.left") }
             .buttonStyle(IconButtonStyle())
-            .help(state.showSidebar ? "Hide the games panel (⌘B)" : "Show the games panel (⌘B)")
+            .help(state.showSidebar ? "Hide the panel (⌘B)" : "Show the panel (⌘B)")
     }
 }

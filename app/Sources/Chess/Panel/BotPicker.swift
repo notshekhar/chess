@@ -47,19 +47,13 @@ struct BotPicker: View {
     }
 
     private var clockGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-            ForEach(MatchClock.presets, id: \.self) { clock in
-                Chip(text: clock.label, selected: clock == state.clockChoice) { state.clockChoice = clock }
-            }
-        }
+        @Bindable var state = state
+        return ClockGrid(clocks: MatchClock.presets, choice: $state.clockChoice)
     }
 
     private var colourRow: some View {
-        HStack(spacing: 6) {
-            ForEach(PlayColour.allCases, id: \.self) { colour in
-                Chip(text: colour.rawValue.capitalized, selected: colour == state.colourChoice) { state.colourChoice = colour }
-            }
-        }
+        @Bindable var state = state
+        return PlayColourRow(choice: $state.colourChoice)
     }
 
     private var playButton: some View {
@@ -132,26 +126,5 @@ struct BotAvatar: View {
         case ..<2600: Color(hex: 0xEFBB88)
         default: Color(hex: 0xFF937F)
         }
-    }
-}
-
-/// A small pickable pill.
-private struct Chip: View {
-    let text: String
-    let selected: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Text(text)
-            .font(Theme.ui(12, .semibold).monospacedDigit())
-            .foregroundStyle(selected ? Theme.chipText : Theme.text)
-            .frame(maxWidth: .infinity).frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(selected ? Theme.chip : hovering ? Theme.raised : Theme.well))
-            .contentShape(Rectangle())
-            .onTapGesture(perform: action)
-            .onHover { hovering = $0 }
-            .pointerCursor()
     }
 }

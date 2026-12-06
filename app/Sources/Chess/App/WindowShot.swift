@@ -23,8 +23,9 @@ import SwiftUI
 /// CHESS_SHOT_SWITCH_TO=other.pgn (with
 /// CHESS_SHOT_PGN) opens a second game two seconds in, goes back to the first,
 /// and waits for both reviews (CHESS_SHOT_MIDWAY shoots while they run);
-/// CHESS_SHOT_SETTINGS=list|edit|custom
-/// opens Appearance (custom puts your last board and pieces on the board). For checking the UI from a script.
+/// CHESS_SHOT_SETTINGS=list|edit|custom|engine|review|general
+/// opens Settings (custom puts your last board and pieces on the board; a section name opens that section);
+/// CHESS_SHOT_LAN=lobby|challenge|game|over the Local page (WindowShot+Lan). For checking the UI from a script.
 @MainActor
 enum WindowShot {
     private static let settle: Duration = .seconds(3)
@@ -134,6 +135,7 @@ enum WindowShot {
             // Restored before quitting, like the eval bar: the picks are saved in the user's defaults.
             let looksBefore = (state.theme, state.pieceSet, state.soundSet)
             if let look = env["CHESS_SHOT_SETTINGS"] { await showSettings(look, state) }
+            if let step = env["CHESS_SHOT_LAN"] { await showLocal(step, state) }
             // CHESS_SHOT_OPEN=<title words> opens that saved game, as a click in the list does.
             if let words = env["CHESS_SHOT_OPEN"], let row = state.savedGames.first(where: { $0.title.contains(words) }) {
                 state.openSaved(row)
@@ -196,7 +198,7 @@ enum WindowShot {
         case "custom":
             if let board = state.customBoards.last { state.theme = board }
             if let pieces = state.pieceSets.last { state.pieceSet = pieces }
-        default: break
+        default: if let section = SettingsSection(rawValue: look) { state.settingsSection = section }
         }
     }
 
@@ -212,7 +214,7 @@ enum WindowShot {
         guard let match = state.match else { return "" }
         let looking = state.current == match.tip ? "at the last move" : "looking back"
         let moves = state.tree.mainline.compactMap { state.tree[$0].ply?.uci }.joined(separator: " ")
-        return " · match \(match.bot.name): \(match.outcome?.summary ?? "playing") after \(moves), \(looking), \(state.premoves.count) premoves"
+        return " · match \(match.opponent.name): \(match.outcome?.summary ?? "playing") after \(moves), \(looking), \(state.premoves.count) premoves"
     }
 
     static func save(to url: URL) -> Bool {

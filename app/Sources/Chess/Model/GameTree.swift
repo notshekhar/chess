@@ -108,6 +108,9 @@ struct GameTree {
     /// The root's line of first children: the game as loaded.
     var mainline: [Int] { line(through: Self.root) }
 
+    /// The game's own moves, in plies: up to its end, not lines tried past it.
+    var gameLength: Int { gameEnd.flatMap { nodes[$0]?.depth } ?? mainline.count }
+
     func isWhiteMove(_ id: Int) -> Bool {
         (nodes[id]!.depth % 2 == 1) == whiteStarts
     }

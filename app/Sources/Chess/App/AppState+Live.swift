@@ -85,19 +85,13 @@ extension AppState {
         let tip = next.adoptGame(game.plies)
         let oldEnd = tree.gameEnd ?? tree.mainline.last ?? GameTree.root
         let oldLine = tree.mainline
+        let oldLength = tree.gameLength
         settleClock(lastMove: lastMove, newMove: tip != oldEnd)
         guard tip != oldEnd || next.timedMainline != tree.timedMainline else { return }
         tree = next
         if tip != oldEnd { go(to: tip) }
-        noteUnseen(Self.plies(from: oldEnd, to: tip, in: tree.mainline, was: oldLine))
+        noteGrowth(from: oldLength, to: tree.gameLength)
         if tree.mainline != oldLine { startReview(keepingResults: true) }
-    }
-
-    /// How many moves the game grew by: the new end's place on the mainline
-    /// past the old one's (the root sits before the first move).
-    private static func plies(from oldEnd: Int, to tip: Int, in line: [Int], was oldLine: [Int]) -> Int {
-        let before = oldLine.firstIndex(of: oldEnd) ?? -1
-        return max(0, (line.firstIndex(of: tip) ?? -1) - before)
     }
 
     /// The live clock runs from the site's time for the last move when it

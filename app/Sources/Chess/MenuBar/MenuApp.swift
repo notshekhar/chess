@@ -75,9 +75,9 @@ private struct MenuTopBar: View {
             Menu {
                 if !poppedOut { Button("Pop Out", action: popOut) }
                 Button("Open Chess Window") { MainWindow.show(.shared) }
-                Button("Board, Pieces and Sounds…") {
+                Button("Settings…") {
                     MainWindow.show(.shared)
-                    AppState.shared.open(.appearance)
+                    AppState.shared.open(.settings)
                 }
                 Divider()
                 Button("Quit Chess") { NSApp.terminate(nil) }.keyboardShortcut("q")

@@ -26,7 +26,7 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
 
 - **The window** is laid out like loop's desktop app: an icon rail down the
   left edge for the places (**⌘1** Analyse, **⌘2** Play a bot, **⌘3**
-  Puzzles, Appearance at the foot), the games
+  Puzzles, Settings at the foot), the games
   panel beside it (**⌘B**: New game, paste, chess.com and Lichess, then
   your saved games with their age), and a top strip with where you are as a
   breadcrumb ("Analyse / Carlsen vs Nakamura") and only this game's actions.
@@ -149,9 +149,11 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   While a game is live the top bar shows the LIVE pill and a sync button,
   the Board tab has a red dot, Games has one when there are moves you
   haven't seen, and the menu bar shows "LIVE" or "+3" next to the knight.
-  Moves count as unseen whenever the board showing that game is out of
-  sight — the menu bar app closed, or the window hidden — and clear when
-  it shows again.
+  Each live game remembers how far into it you've looked; "+N" is how
+  many moves it has past that. Whichever board polls it (the window, the
+  menu bar app, or the background sync) reports the same length, so a move
+  is never missed or counted twice. Looking at the game — the window in
+  front, the menu bar app dropped down or popped out — marks it seen.
   Closing the window takes Chess out of the Dock but keeps it in the menu
   bar; Quit there (or ⌘Q) quits.
 - **← →** step, **↑ ↓** start/end (also from an empty filter box; click the board to leave a box), **F** flip, **Space** engine on/off,
@@ -167,7 +169,7 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   move as a white arrow with a lightning badge, and the review's verdict as a
   badge on the square moved to (checkmate gets a badge on each king).
   **Arrows for every line** (⇧⌘A, in the engine card's slider menu, or in
-  Appearance) adds the 2nd to 5th best moves too, fainter with each rank
+  Settings) adds the 2nd to 5th best moves too, fainter with each rank
   and numbered; how many follows the number of engine lines.
 - **Player bars**: name, rating, the pieces each side has captured with the
   material lead, and a clock on the right, lit for the side to move: a
@@ -189,9 +191,10 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   castling, trades, material won, new attacks, saving a piece, or for a
   mistake what it loses and what was better, shown as a green arrow). Worked
   out from the board and Stockfish's lines in `internal/review/ideas.go`.
-- **Appearance** (**⌘,**, the palette at the rail's foot) is its own page:
-  board colours, pieces and sounds in a column on the left, plus the sound,
-  engine and eval-bar switches, and on the right a big preview board in
+- **Settings** (**⌘,**, the gear at the rail's foot) is its own page:
+  board colours, pieces and sounds in a column on the left, then General
+  (sounds), Engine (on/off, eval bar, 1–5 lines, arrows for every line)
+  and Review (show book moves), and on the right a big preview board in
   what you've picked, with buttons to hear each sound. Each list has a **+** for your own:
   - a **board**: a name and four colours (light and dark squares, the
     last-move tint on each), from swatches or typed as hex, drawn live on the preview;
@@ -229,35 +232,37 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   moves marked, and each side's accuracy and tally (!! ! 👍 📖 👎 ? ✕ ??).
 - **Moves**: numbered pairs, variations under the move they replace.
 
-The review runs in the background as soon as a game loads (depth 16,
+The review runs in the background as soon as a game loads (depth 18,
 MultiPV 2, on its own Stockfish process so the live engine never waits).
 Verdicts follow Chess.com's published rules, rebuilt from their help pages
 and the open reviewers (WintrChess, En Croissant, open-brilly-finder):
 
 - **Forced**: the only legal move.
-- **Book**: the position is in Lichess's opening set (`internal/opening`,
-  CC0); the comment names the opening.
+- **Book** (only with Settings → Review → "Show book moves", off by
+  default): the position after the move is in Lichess's opening set
+  (`internal/opening`, CC0, about 3,500 named openings); the comment names
+  the opening. Every move is graded as usual and theory is only tagged
+  with its opening, so the switch changes what shows without a new review.
 - **Brilliant**: the engine's own move that newly offers a knight, bishop,
   rook or queen the opponent can take for 2+ points, anywhere on the board
   (a quiet move that leaves a rook hanging counts); not losing after it,
-  the second-best move wouldn't have kept you +7, not escaping check,
-  promoting or moving a hanging piece to safety.
-- **Great**: the engine's move when the second-best gives away 10+ win-%,
-  not when you're already +3, and never for taking a free piece.
+  the second-best move wouldn't have kept you +7 (unless the move keeps a
+  forced mate: Chess.com marks those), not escaping check, promoting or
+  moving a hanging piece to safety.
+- **Great**: the engine's move when the second-best gives away 10+
+  expected points, never for taking a free piece.
 - **Best / Excellent / Good / Inaccuracy / Mistake / Blunder**: the
-  engine's move, then win-% lost under 2 / 5 / 10 / 20 / above (Chess.com's
-  expected-points bands, on Lichess' win-percent curve). A blunder must
+  engine's move, then expected points lost under 2 / 5 / 10 / 20 / above
+  (Chess.com's bands, on 0..100). Expected points use WintrChess's
+  approximation of Chess.com's curve, `1/(1+e^(-0.0035·cp))`; accuracy
+  stays on Lichess' win-percent curve. A blunder must
   also lose material or the game (as since Chess.com's Review V2): walk
   into mate, or end the engine's next six plies a pawn or more down on the
   best line; otherwise it's a mistake.
-- **Miss**: your opponent's last move gave away 10+ win-%, you were 70%+
+- **Miss**: your opponent's last move gave away 10+ expected points, you were 70%+
   to win, and your move gave away a mistake's worth.
 
-Settings → "Chess.com-style move ratings" off shows the engine's grade
-alone: best, then Excellent … Blunder by win-% lost, with no brilliant,
-great, book, forced or miss (each move carries both grades, so it switches
-instantly). Chess.com's rating-based leniency isn't copied: its formula is
-private.
+Chess.com's rating-based leniency isn't copied: its formula is private.
 
 Saved reviews carry the rules' version; one from older rules is redone
 when its game opens. Research and sources: `docs/chess/brilliant-moves.md`
@@ -304,7 +309,7 @@ CHESS_SHOT=/tmp/shot.png CHESS_SHOT_PGN=game.pgn CHESS_SHOT_PLY=20 \
 # CHESS_SHOT_OPEN=<title words> opens that saved game; the log line ends with both clocks.
 # CHESS_SHOT_QUICK=/tmp/quick.png also draws the menu bar app, on CHESS_SHOT_MENU_TAB=games|board|puzzles;
 # CHESS_SHOT_MENU_GAME=1 opens the newest save on its board.
-# CHESS_SHOT_APPEARANCE=list|edit|custom opens Appearance (point CHESS_HOME at a temp folder).
+# CHESS_SHOT_SETTINGS=list|edit|custom opens Settings (point CHESS_HOME at a temp folder).
 ```
 
 To refresh the puzzles: download `lichess_db_puzzle.csv.zst` from

@@ -24,7 +24,7 @@ struct TopBar: View {
             }
             Spacer(minLength: 12)
             HStack(spacing: 8) {
-                if state.shownGame == nil, state.page != .appearance { SaveButton() }
+                if state.shownGame == nil, state.page != .settings { SaveButton() }
                 EnginePill()
             }
         }
@@ -60,7 +60,7 @@ private struct Breadcrumb: View {
         .lineLimit(1)
     }
 
-    private var onBoard: Bool { state.page != .appearance }
+    private var onBoard: Bool { state.page != .settings }
 }
 
 extension AppState {

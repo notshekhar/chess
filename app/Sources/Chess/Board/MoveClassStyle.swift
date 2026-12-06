@@ -16,8 +16,6 @@ struct MoveClassStyle {
 
     /// The site's tally groups best/excellent/good under one thumbs-up.
     static let tallyOrder: [MoveClass] = [.brilliant, .great, .good, .book, .inaccuracy, .mistake, .miss, .blunder]
-    /// The grades plain ratings can give.
-    static let plainTallyOrder: [MoveClass] = [.good, .inaccuracy, .mistake, .blunder]
 
     static func of(_ c: MoveClass) -> MoveClassStyle {
         switch c {

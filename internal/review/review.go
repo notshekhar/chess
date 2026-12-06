@@ -31,21 +31,20 @@ type PositionResult struct {
 
 // MoveResult is the verdict on move Index (0 is the first move).
 type MoveResult struct {
-	Index int   `json:"index"`
-	Class Class `json:"class"`
-	// Raw is the engine-only grade (Plain), for players who turn the rules off.
-	Raw      Class   `json:"raw"`
+	Index    int     `json:"index"`
+	Class    Class   `json:"class"`
 	Best     string  `json:"best,omitempty"` // what the engine preferred, UCI
 	Accuracy float64 `json:"accuracy"`
 	Idea     Idea    `json:"idea"`
+	// Opening names the theory the move is still in, if it is: the app
+	// shows such moves as Book when you ask it to, else by their grade.
+	Opening string `json:"opening,omitempty"`
 }
 
 // Summary closes a finished review.
 type Summary struct {
 	Accuracy Sides            `json:"accuracy"`
 	Counts   map[string]Tally `json:"counts"` // "w" and "b"
-	// PlainCounts tallies the engine-only grades the same way.
-	PlainCounts map[string]Tally `json:"plainCounts"`
 	// Rating is each side's game rating (rating.go), 0 when too short to tell.
 	Rating Ratings `json:"rating"`
 }
@@ -193,10 +192,10 @@ func whiteView(p chess.Position, moverScore float64, moverMate int) Eval {
 	return Eval{CP: -int(moverScore), Mate: -moverMate}
 }
 
-// winLost is the win-% a mover gives away going from eval before to after
+// winLost is the expected points (0..100) a mover gives away going from eval before to after
 // (centipawns, their view), never negative.
 func winLost(before, after float64) float64 {
-	return max(0, WinPercent(before)-WinPercent(after))
+	return max(0, ExpectedPoints(before)-ExpectedPoints(after))
 }
 
 // verdict rates the move that led from before to after. The mover's eval
@@ -216,18 +215,13 @@ func verdict(before, after searched, played, last chess.Move, earlier *chess.Pos
 	if lost == 0 {
 		accuracy = 100
 	}
-	m := MoveResult{Index: index, Raw: Plain(isBest, lost), Accuracy: accuracy}
+	m := MoveResult{Index: index, Accuracy: accuracy}
 	if before.hasBest {
 		m.Best = before.best.String()
 	}
 	if len(before.pos.LegalMoves()) == 1 {
 		m.Class, m.Accuracy = Forced, 100
 		m.Idea = Idea{Text: "The only legal move."}
-		return m
-	}
-	if book, ok := opening.Lookup(after.pos); ok {
-		m.Class, m.Accuracy = Book, 100 // theory is played from memory
-		m.Idea = Idea{Text: fmt.Sprintf("Opening theory: %s (%s).", book.Name, book.ECO)}
 		return m
 	}
 	m.Class = Classify(Input{
@@ -242,6 +236,9 @@ func verdict(before, after searched, played, last chess.Move, earlier *chess.Pos
 		m.Class = Best
 	}
 	m.Idea = explain(before, after, played, earlier, m.Class)
+	if book, ok := opening.Lookup(after.pos); ok {
+		m.Opening = fmt.Sprintf("%s (%s)", book.Name, book.ECO)
+	}
 	return m
 }
 
@@ -264,13 +261,12 @@ func obvious(before, after *chess.Position, played, last chess.Move, earlier *ch
 type tally struct {
 	firstMover chess.Color
 	counts     map[string]Tally
-	plain      map[string]Tally
 	sum, n     [2]float64
 	rating     [2]ratingInput
 }
 
 func newTally(firstMover chess.Color) *tally {
-	return &tally{firstMover: firstMover, counts: map[string]Tally{"w": {}, "b": {}}, plain: map[string]Tally{"w": {}, "b": {}}}
+	return &tally{firstMover: firstMover, counts: map[string]Tally{"w": {}, "b": {}}}
 }
 
 // add counts move m, which took the game from eval before to eval after (White's view).
@@ -284,7 +280,6 @@ func (t *tally) add(m MoveResult, before, after Eval) {
 		key = "b"
 	}
 	t.counts[key][m.Class]++
-	t.plain[key][m.Raw]++
 	t.sum[side] += m.Accuracy
 	t.n[side]++
 	t.rating[side].add(before, after, side == chess.White)
@@ -298,9 +293,8 @@ func (t *tally) summary(speed Speed, gameMoves int) *Summary {
 		return t.sum[c] / t.n[c]
 	}
 	return &Summary{
-		Accuracy:    Sides{White: mean(chess.White), Black: mean(chess.Black)},
-		Counts:      t.counts,
-		PlainCounts: t.plain,
-		Rating:      Ratings{White: t.rating[chess.White].estimate(speed, gameMoves), Black: t.rating[chess.Black].estimate(speed, gameMoves)},
+		Accuracy: Sides{White: mean(chess.White), Black: mean(chess.Black)},
+		Counts:   t.counts,
+		Rating:   Ratings{White: t.rating[chess.White].estimate(speed, gameMoves), Black: t.rating[chess.Black].estimate(speed, gameMoves)},
 	}
 }

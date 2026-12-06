@@ -27,7 +27,7 @@ extension AppState {
         let defaults = UserDefaults.standard
         soundEnabled = defaults.object(forKey: "soundEnabled") as? Bool ?? true
         lineArrows = defaults.bool(forKey: "lineArrows")
-        plainRatings = defaults.bool(forKey: "plainRatings")
+        showBookMoves = defaults.bool(forKey: "showBookMoves")
         showLines(Self.savedLineCount)
         let bar = defaults.bool(forKey: "evalBarOnly")
         if bar != evalBarOnly { setEvalBarOnly(bar) }
@@ -39,15 +39,15 @@ extension AppState {
         soundSets = [.builtIn] + appearance.soundSets()
     }
 
-    func openAppearance() {
-        if page != .appearance { pageBeforeAppearance = page }
-        turn(to: .appearance)
+    func openSettings() {
+        if page != .settings { pageBeforeSettings = page }
+        turn(to: .settings)
     }
 
     /// Back to the page you came from.
-    func closeAppearance() {
+    func closeSettings() {
         editingBoard = nil
-        if page == .appearance { turn(to: pageBeforeAppearance) }
+        if page == .settings { turn(to: pageBeforeSettings) }
     }
 
     // MARK: Boards

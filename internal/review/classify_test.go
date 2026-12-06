@@ -249,17 +249,22 @@ func TestGreatNotForTakingFreeMaterial(t *testing.T) {
 	}
 }
 
-// In a won position the runner-up is often far worse, so a big gap alone
-// would call most of a winning player's moves great.
-func TestClassifyNotGreatWhenAlreadyWinning(t *testing.T) {
+// Far ahead, the win-% curve is flat: a runner-up that keeps you clearly
+// winning makes the move merely best, one that throws half of it away makes
+// it great (Chess.com's 11...e4 in seyonmaran–notshekhar: +7.9, next +3.7).
+func TestGreatWhenFarAheadNeedsARealOnlyMove(t *testing.T) {
 	before, after, m := playLine(t, "e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4")
 	in := Input{
 		Played: m, Best: m, HasBest: true, HasGap: true, OnlyMoveGap: 400,
-		EvalBeforeMover: 650, EvalAfterMover: 640,
+		EvalBeforeMover: 1200, EvalAfterMover: 1190,
 		Before: &before, After: &after,
 	}
 	if got := Classify(in); got != Best {
-		t.Errorf("best move while already winning classified %q, want best", got)
+		t.Errorf("+12 with a +8 runner-up classified %q, want best", got)
+	}
+	in.EvalBeforeMover, in.EvalAfterMover, in.OnlyMoveGap = 788, 780, 415
+	if got := Classify(in); got != Great {
+		t.Errorf("+7.9 with a +3.7 runner-up classified %q, want great", got)
 	}
 }
 

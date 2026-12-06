@@ -89,7 +89,7 @@ private struct CurrentPage: View {
             case .analyse: AnalysePage()
             case .play: PlayPage()
             case .puzzles: PuzzlesPage()
-            case .appearance: AppearancePage()
+            case .settings: SettingsPage()
             }
         }
         .transition(.opacity)

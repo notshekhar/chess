@@ -23,7 +23,7 @@ import SwiftUI
 /// CHESS_SHOT_SWITCH_TO=other.pgn (with
 /// CHESS_SHOT_PGN) opens a second game two seconds in, goes back to the first,
 /// and waits for both reviews (CHESS_SHOT_MIDWAY shoots while they run);
-/// CHESS_SHOT_APPEARANCE=list|edit|custom
+/// CHESS_SHOT_SETTINGS=list|edit|custom
 /// opens Appearance (custom puts your last board and pieces on the board). For checking the UI from a script.
 @MainActor
 enum WindowShot {
@@ -133,7 +133,7 @@ enum WindowShot {
             }
             // Restored before quitting, like the eval bar: the picks are saved in the user's defaults.
             let looksBefore = (state.theme, state.pieceSet, state.soundSet)
-            if let look = env["CHESS_SHOT_APPEARANCE"] { await showAppearance(look, state) }
+            if let look = env["CHESS_SHOT_SETTINGS"] { await showSettings(look, state) }
             // CHESS_SHOT_OPEN=<title words> opens that saved game, as a click in the list does.
             if let words = env["CHESS_SHOT_OPEN"], let row = state.savedGames.first(where: { $0.title.contains(words) }) {
                 state.openSaved(row)
@@ -187,8 +187,8 @@ enum WindowShot {
     }
 
     /// Opens Appearance: "list", "edit" (a new board) or "custom" (your last board and pieces in use).
-    private static func showAppearance(_ look: String, _ state: AppState) async {
-        state.open(.appearance)
+    private static func showSettings(_ look: String, _ state: AppState) async {
+        state.open(.settings)
         // Changed once the panel is up, as a click would; in the same update the tiles draw stale.
         try? await Task.sleep(for: .milliseconds(600))
         switch look {

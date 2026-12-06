@@ -53,17 +53,28 @@ extension AppState {
     /// The verdict on the move that led to node id, if the review reached it.
     func verdict(for id: Int) -> ReviewMove? {
         guard let index = review.nodes.firstIndex(of: id) else { return nil }
-        return review.verdicts[index]?.shown(plain: plainRatings)
+        return review.verdicts[index]?.shown(book: showBookMoves)
     }
 
-    /// Every verdict so far, graded the way the player chose.
+    /// Every verdict so far, as shown.
     var shownVerdicts: [ReviewMove] {
-        review.verdicts.values.map { $0.shown(plain: plainRatings) }
+        review.verdicts.values.map { $0.shown(book: showBookMoves) }
     }
 
-    /// Both boards grade moves the same way.
-    func setPlainRatings(_ on: Bool) {
-        for board in AppState.boards { board.plainRatings = on }
+    /// How many of one side's moves landed in each tally bucket, as shown.
+    func tally(white: Bool) -> [MoveClass: Int] {
+        var counts: [MoveClass: Int] = [:]
+        for (index, verdict) in review.verdicts where index < review.nodes.count {
+            let node = review.nodes[index]
+            guard tree.nodes[node] != nil, tree.isWhiteMove(node) == white else { continue }
+            counts[MoveClassStyle.bucket(verdict.shown(book: showBookMoves).class), default: 0] += 1
+        }
+        return counts
+    }
+
+    /// Both boards show book moves the same way.
+    func setShowBookMoves(_ on: Bool) {
+        for board in AppState.boards { board.showBookMoves = on }
     }
 
     func reviewEval(at id: Int) -> Score? {

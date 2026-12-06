@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The window's pages, one per rail button (Appearance sits at the rail's
+/// The window's pages, one per rail button (Settings sits at the rail's
 /// foot). Each is its own view (Pages/), built from the shared board stage
 /// and cards; `AppState.page` says which one shows.
 enum Page: Hashable {
-    case analyse, play, puzzles, appearance
+    case analyse, play, puzzles, settings
 
     /// The pages at the top of the rail.
     static let places: [Page] = [.analyse, .play, .puzzles]
@@ -14,7 +14,7 @@ enum Page: Hashable {
         case .analyse: "Analyse"
         case .play: "Play a bot"
         case .puzzles: "Puzzles"
-        case .appearance: "Appearance"
+        case .settings: "Settings"
         }
     }
 
@@ -23,7 +23,7 @@ enum Page: Hashable {
         case .analyse: "checkerboard.rectangle"
         case .play: "cpu"
         case .puzzles: "puzzlepiece"
-        case .appearance: "paintpalette"
+        case .settings: "gearshape"
         }
     }
 
@@ -32,13 +32,13 @@ enum Page: Hashable {
         case .analyse: "⌘1"
         case .play: "⌘2"
         case .puzzles: "⌘3"
-        case .appearance: "⌘,"
+        case .settings: "⌘,"
         }
     }
 }
 
 extension AppState {
-    /// A rail button or menu item: go to that page (Play and Appearance
+    /// A rail button or menu item: go to that page (Play and Settings
     /// toggle their panel when you're already there).
     func open(_ place: Page) {
         switch place {
@@ -51,8 +51,8 @@ extension AppState {
         case .play:
             if match == nil || page != .play { openBotPicker() } else { closeBotPicker() }
         case .puzzles: openPuzzles()
-        case .appearance:
-            if page == .appearance { closeAppearance() } else { openAppearance() }
+        case .settings:
+            if page == .settings { closeSettings() } else { openSettings() }
         }
     }
 

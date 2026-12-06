@@ -14,7 +14,7 @@ struct Rail: View {
                 }
             }
             Spacer()
-            AppearanceButton()
+            SettingsButton()
         }
         .padding(.top, 10)
         .padding(.bottom, 14)
@@ -50,12 +50,12 @@ struct RailButton: View {
     }
 }
 
-/// Appearance at the foot of the rail: board, pieces, sounds and the general switches.
-private struct AppearanceButton: View {
+/// Settings at the foot of the rail: board, pieces, sounds, engine and move ratings.
+private struct SettingsButton: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        let place = Page.appearance
+        let place = Page.settings
         RailButton(symbol: place.symbol, help: "\(place.title) (\(place.keys))", active: state.page == place) {
             state.open(place)
         }

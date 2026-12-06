@@ -62,7 +62,7 @@ struct ChessApp: App {
         Settings { EmptyView() }
             .commands {
                 CommandGroup(replacing: .appSettings) {
-                    Button("Appearance…") { state.open(.appearance) }.keyboardShortcut(",")
+                    Button("Settings…") { state.open(.settings) }.keyboardShortcut(",")
                 }
                 CommandGroup(replacing: .newItem) {
                     Button("New Game") { state.newBoard() }.keyboardShortcut("n")

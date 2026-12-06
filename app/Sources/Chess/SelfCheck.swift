@@ -25,7 +25,7 @@ enum SelfCheck {
         pagesFollowWhatYouOpen()
         menuAppStandsApart()
         oldReviewsAreRedone()
-        plainRatingsShowTheEngineGrade()
+        bookMovesFollowTheSetting()
         capturesCount()
         soundsFollowTheSite()
         flightsFollowTheSite()
@@ -274,9 +274,9 @@ enum SelfCheck {
         state.savedID = nil
         state.savedTitle = nil
         state.page = .play
-        state.open(.appearance)
-        check(state.page == .appearance, "Appearance opens")
-        state.open(.appearance)
+        state.open(.settings)
+        check(state.page == .settings, "Settings opens")
+        state.open(.settings)
         check(state.page == .play, "closing Appearance goes back to Play")
         state.page = .analyse
         state.open(.play)
@@ -340,12 +340,13 @@ enum SelfCheck {
               "a live move brings the board to it from a line you were exploring")
         check(state.tree.nodes[explored] != nil, "the explored line stays in the tree")
         check(state.unseenMoves[game] == 1, "a move made while the menu bar app is closed counts as unseen: \(state.unseenMoves[game] ?? 0)")
-        // The window following the same game too: one move still counts once.
+        // The window holds the same game but only the menu polls (found
+        // 2026-12-06: the count waited for the window, which never reported).
         AppState.shared.savedID = game
-        state.unseenMoves[game] = nil
-        state.noteUnseen(1)
-        AppState.shared.noteUnseen(1)
-        check(state.unseenMoves[game] == 1, "a move both boards follow counts once: \(state.unseenMoves[game] ?? 0)")
+        state.noteGrowth(from: 2, to: 3)
+        check(state.unseenMoves[game] == 2, "a move reported by either board counts: \(state.unseenMoves[game] ?? 0)")
+        AppState.shared.noteGrowth(from: 2, to: 3)
+        check(state.unseenMoves[game] == 2, "the same move reported by both boards counts once: \(state.unseenMoves[game] ?? 0)")
         AppState.shared.savedID = nil
         state.cameOnScreen()
         check(state.unseenMoves[game] == nil, "showing the menu bar app marks it seen")
@@ -353,26 +354,21 @@ enum SelfCheck {
         state.tree = GameTree(startFen: AppState.startFen)
     }
 
-    /// A saved review made under older rating rules is redone when the game
-    /// opens, so a sacrifice the old rules called "best" can become brilliant.
-    /// The plain-ratings setting swaps each verdict for the engine's own
-    /// grade, and a review from before it existed keeps its verdict.
-    static func plainRatingsShowTheEngineGrade() {
-        func move(_ json: String) -> ReviewMove? {
-            try? JSONDecoder().decode(ReviewMove.self, from: Data(json.utf8))
+    /// A move still in theory keeps its grade; with book moves on it reads
+    /// as Book and names its opening.
+    static func bookMovesFollowTheSetting() {
+        let json = #"{"review":1,"index":0,"class":"best","accuracy":100,"idea":{"text":"x"},"opening":"King's Pawn Game (B00)"}"#
+        guard let e4 = try? JSONDecoder().decode(ReviewMove.self, from: Data(json.utf8)) else {
+            return check(false, "a review move with an opening decodes")
         }
-        let idea = #""idea":{"text":"x"}"#
-        guard let sac = move(#"{"review":1,"index":0,"class":"brilliant","raw":"best","accuracy":100,"# + idea + "}"),
-              let only = move(#"{"review":1,"index":1,"class":"forced","raw":"best","accuracy":100,"# + idea + "}"),
-              let old = move(#"{"review":1,"index":2,"class":"great","accuracy":100,"# + idea + "}") else {
-            return check(false, "review moves with forced and raw grades decode")
-        }
-        check(sac.shown(plain: true).class == .best && sac.shown(plain: false).class == .brilliant,
-              "plain ratings show the engine's grade, Chess.com's otherwise")
-        check(only.class == .forced && MoveClassStyle.bucket(.forced) == .good, "the only legal move reads as forced")
-        check(old.shown(plain: true).class == .great, "a review without plain grades keeps its verdicts")
+        check(e4.shown(book: false).class == .best, "with book moves off, theory reads by its grade")
+        let book = e4.shown(book: true)
+        check(book.class == .book && book.idea.text == "Opening theory: King's Pawn Game (B00).",
+              "with book moves on, theory reads as Book with its opening: \(book.idea.text)")
     }
 
+    /// A saved review made under older rating rules is redone when the game
+    /// opens, so a sacrifice the old rules called "best" can become brilliant.
     static func oldReviewsAreRedone() {
         let state = AppState.shared
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chess-rules-\(UUID().uuidString)")
@@ -385,8 +381,8 @@ enum SelfCheck {
             state.tree = GameTree(startFen: AppState.startFen)
         }
         let e4 = ply("e2e4", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
-        let verdict = ReviewMove(review: 1, index: 0, class: .best, raw: .best, best: nil, accuracy: 100,
-                                 idea: Idea(text: "old", better: nil, betterSan: nil, line: nil))
+        let verdict = ReviewMove(review: 1, index: 0, class: .best, best: nil, accuracy: 100,
+                                 idea: Idea(text: "old", better: nil, betterSan: nil, line: nil), opening: nil)
         func opened(rules: Int?) -> Int {
             let review = SavedGame.Review(nodes: [1], evals: [:], verdicts: [0: verdict], summary: nil, rules: rules)
             let saved = SavedGame(startFen: AppState.startFen, entries: [.init(id: 1, parent: 0, ply: e4)], current: 1,

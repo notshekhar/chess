@@ -68,7 +68,7 @@ final class AppState {
 
     // Which page the window shows (Page.swift), and where Appearance goes back to.
     var page = Page.analyse
-    var pageBeforeAppearance = Page.analyse
+    var pageBeforeSettings = Page.analyse
 
     // Appearance: the board, pieces and sounds in use, and every one to pick
     // from (AppState+Appearance). Your own live under ~/.chess.
@@ -135,10 +135,9 @@ final class AppState {
     var lineArrows = UserDefaults.standard.bool(forKey: "lineArrows") {
         didSet { UserDefaults.standard.set(lineArrows, forKey: "lineArrows") }
     }
-    /// Grade moves by the engine alone (best … blunder), without Chess.com's
-    /// brilliant, great, book, forced and miss rules.
-    var plainRatings = UserDefaults.standard.bool(forKey: "plainRatings") {
-        didSet { UserDefaults.standard.set(plainRatings, forKey: "plainRatings") }
+    /// Show moves still in opening theory as Book (off: by their grade).
+    var showBookMoves = UserDefaults.standard.bool(forKey: "showBookMoves") {
+        didSet { UserDefaults.standard.set(showBookMoves, forKey: "showBookMoves") }
     }
     var review = ReviewState()
     /// Reviews of saved games still running after the board moved on, by review id.

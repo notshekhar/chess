@@ -128,18 +128,19 @@ struct ReviewMove: Codable {
     let review: Int
     let index: Int
     private(set) var `class`: MoveClass
-    /// The engine-only grade (no brilliant, great, book, forced or miss);
-    /// missing from reviews made before plain ratings existed.
-    let raw: MoveClass?
     let best: String?
     let accuracy: Double
-    let idea: Idea
+    private(set) var idea: Idea
+    /// The opening theory the move is still in, e.g. "Petrov's Defense (C42)".
+    let opening: String?
 
-    /// This verdict as the player wants it: with plain ratings on, the engine's grade alone.
-    func shown(plain: Bool) -> ReviewMove {
-        guard plain, let raw else { return self }
+    /// This verdict as shown: a move still in theory reads as Book, naming
+    /// its opening, when book moves are turned on; otherwise by its grade.
+    func shown(book: Bool) -> ReviewMove {
+        guard book, let opening else { return self }
         var copy = self
-        copy.class = raw
+        copy.class = .book
+        copy.idea = Idea(text: "Opening theory: \(opening).", better: nil, betterSan: nil, line: nil)
         return copy
     }
 }
@@ -160,8 +161,6 @@ struct ReviewDone: Codable {
     let review: Int
     let accuracy: Sides
     let counts: [String: [String: Int]]
-    /// The same tally of the engine-only grades; missing from older reviews.
-    let plainCounts: [String: [String: Int]]?
     /// Missing from reviews saved before game ratings existed.
     let rating: Ratings?
 }

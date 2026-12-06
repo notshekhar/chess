@@ -54,7 +54,7 @@ extension AppState {
         }
         showAnalysis()
         restore(saved, gameID: row.id)
-        unseenMoves[row.id] = nil
+        library.saw(row.id, upTo: tree.gameLength)
         savedID = row.id
         savedTitle = row.title
         showImport = false

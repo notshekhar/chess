@@ -137,19 +137,17 @@ private struct TallyRow: View {
     let white: Bool
 
     var body: some View {
-        let summary = state.review.summary
-        let side = white ? "w" : "b"
-        let counts = (state.plainRatings ? summary?.plainCounts?[side] : summary?.counts[side]) ?? [:]
+        let counts = state.tally(white: white)
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("\(white ? state.whiteName : state.blackName)'s play").font(Theme.ui(11.5, .semibold)).foregroundStyle(Theme.text)
                 Spacer()
             }
             HStack(spacing: 0) {
-                ForEach(state.plainRatings ? MoveClassStyle.plainTallyOrder : MoveClassStyle.tallyOrder, id: \.self) { c in
+                ForEach(MoveClassStyle.tallyOrder.filter { $0 != .book || state.showBookMoves }, id: \.self) { c in
                     VStack(spacing: 4) {
                         ClassBadge(moveClass: c, size: 18)
-                        Text("\(count(c, in: counts))").font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(Theme.text)
+                        Text("\(counts[c] ?? 0)").font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(Theme.text)
                     }
                     .frame(maxWidth: .infinity)
                     .help(MoveClassStyle.of(c).label)
@@ -158,9 +156,5 @@ private struct TallyRow: View {
             .padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 10).fill(Theme.well))
         }
-    }
-
-    private func count(_ bucket: MoveClass, in counts: [String: Int]) -> Int {
-        counts.filter { MoveClass(rawValue: $0.key).map(MoveClassStyle.bucket) == bucket }.values.reduce(0, +)
     }
 }

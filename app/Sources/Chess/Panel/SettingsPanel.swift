@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// The settings column (⌘,): the board colours, the pieces and the sounds —
-/// built-in first, then yours, each with a "+" to add one — and the general
-/// switches. The preview beside it (SettingsPreview) shows what's picked.
-struct AppearancePanel: View {
+/// built-in first, then yours, each with a "+" to add one — then the
+/// switches (SettingsSwitches). The preview beside it (SettingsPreview) shows what's picked.
+struct SettingsPanel: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -19,6 +19,8 @@ struct AppearancePanel: View {
                         PieceSection()
                         SoundSection()
                         GeneralSection()
+                        EngineSection()
+                        ReviewSection()
                     }
                     .padding(.bottom, 4)
                 }
@@ -32,7 +34,7 @@ struct AppearancePanel: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: "paintpalette.fill").foregroundStyle(Theme.accentSoft)
+            Image(systemName: "gearshape.fill").foregroundStyle(Theme.accentSoft)
             Text(title)
                 .font(Theme.ui(15, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
             Spacer()
@@ -40,14 +42,14 @@ struct AppearancePanel: View {
     }
 
     private var title: String {
-        guard let board = state.editingBoard else { return "Appearance" }
+        guard let board = state.editingBoard else { return "Settings" }
         // The draft's name changes as you type, so ask whether it was saved before.
         return state.boardThemes.contains { $0.id == board.id } ? "Edit board" : "New board"
     }
 }
 
 /// A section's caps title, with an optional "+" on the right.
-private struct SectionTitle: View {
+struct SectionTitle: View {
     let title: String
     var add: (help: String, action: () -> Void)?
 
@@ -188,29 +190,6 @@ private struct SoundRow: View {
         .onTapGesture { state.choose(set) }
         .onHover { hovering = $0 }
         .pointerCursor()
-    }
-}
-
-private struct GeneralSection: View {
-    @Environment(AppState.self) private var state
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "GENERAL")
-            row("Sounds", on: state.soundEnabled) { state.toggleSound() }
-            row("Engine on the board", on: state.live.enabled) { state.setEngine(!state.live.enabled) }
-            row("Eval bar with the engine off", on: state.evalBarOnly) { state.setEvalBarOnly(!state.evalBarOnly) }
-            row("Arrows for every engine line", on: state.lineArrows) { state.setLineArrows(!state.lineArrows) }
-            row("Chess.com-style move ratings", on: !state.plainRatings) { state.setPlainRatings(!state.plainRatings) }
-        }
-    }
-
-    private func row(_ title: String, on: Bool, flip: @escaping () -> Void) -> some View {
-        HStack {
-            Text(title).font(Theme.ui(12.5)).foregroundStyle(Theme.text)
-            Spacer()
-            Switch(isOn: Binding(get: { on }, set: { if $0 != on { flip() } }))
-        }
     }
 }
 

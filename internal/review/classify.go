@@ -26,8 +26,6 @@ const (
 	Mistake    Class = "mistake"
 	Miss       Class = "miss"
 	Blunder    Class = "blunder"
-	// Book is opening theory: a known line, graded before anything else.
-	Book Class = "book"
 	// Forced is the only legal move.
 	Forced Class = "forced"
 )
@@ -66,13 +64,10 @@ const (
 	blunderFrom    = 20
 )
 
-// greatCeiling is the mover's eval (centipawns) above which no move is called
-// great: past roughly a piece up, the second-best move is often far worse,
-// yet finding the best one is routine (decided 2026-12-05).
-const greatCeiling = 300
-
 // stillWinning is the eval (centipawns) a sacrifice isn't needed above: if
 // the second-best move keeps you this far ahead, you were winning without it.
+// A sacrifice on the way to a forced mate is brilliant anyway: Chess.com
+// marks those (open-brilly-finder's 11.Qxg6+; seyonmaran–notshekhar 15...Nce5).
 const stillWinning = 700
 
 // notWorseFloor is how far below level a sacrifice may leave you and still
@@ -105,16 +100,6 @@ func Classify(in Input) Class {
 	return class
 }
 
-// Plain is the engine-only grade the "plain ratings" setting shows: the
-// engine's own move is best, anything else is graded by the win-% it gives
-// away, with no brilliant, great, book, forced, miss or material rules.
-func Plain(isBest bool, lost float64) Class {
-	if isBest {
-		return Best
-	}
-	return byLoss(lost)
-}
-
 // byLoss grades a move that isn't the engine's choice by the win-% it gives away.
 func byLoss(lost float64) Class {
 	switch {
@@ -132,13 +117,14 @@ func byLoss(lost float64) Class {
 }
 
 // great: the only move. The second best gives away a mistake's worth of
-// winning chances, and the mover wasn't already winning comfortably.
-// Taking a free piece is obvious, however much worse the rest are.
+// winning chances. Far ahead, the win-% curve is flat, so only a real only
+// move gets there (Chess.com marks those too: seyonmaran–notshekhar 11...e4
+// at +8). Taking a free piece is obvious, however much worse the rest are.
 func great(in Input) bool {
-	if !in.HasGap || in.EvalBeforeMover >= greatCeiling || takesFree(in.Before, in.Played) {
+	if !in.HasGap || takesFree(in.Before, in.Played) {
 		return false
 	}
-	return WinPercent(in.EvalBeforeMover)-WinPercent(in.EvalBeforeMover-in.OnlyMoveGap) >= mistakeFrom
+	return ExpectedPoints(in.EvalBeforeMover)-ExpectedPoints(in.EvalBeforeMover-in.OnlyMoveGap) >= mistakeFrom
 }
 
 // brilliant: the engine's own move offers real material, you're not worse
@@ -149,11 +135,14 @@ func brilliant(in Input) bool {
 		return false
 	case in.EvalAfterMover < notWorseFloor:
 		return false
-	case secondBest(in) >= stillWinning:
+	case secondBest(in) >= stillWinning && !mates(in.EvalAfterMover):
 		return false
 	}
 	return offersMaterial(in.Before, in.After, in.Played)
 }
+
+// mates reports an eval (the mover's view) that is a forced mate for them.
+func mates(eval float64) bool { return eval >= matedFrom }
 
 // secondBest is the mover's eval had they played the second-best move; with
 // only one line searched, the move's own result stands in for it.
@@ -170,7 +159,7 @@ func missed(in Input, class Class) bool {
 	if in.OpponentLost < mistakeFrom || (class != Mistake && class != Blunder) {
 		return false
 	}
-	return WinPercent(in.EvalBeforeMover) >= missChance
+	return ExpectedPoints(in.EvalBeforeMover) >= missChance
 }
 
 // MoveAccuracy scores a single move on 0..100 from the win probability it gave
@@ -185,6 +174,17 @@ func MoveAccuracy(winPercentBefore, winPercentAfter float64) float64 {
 	}
 	acc := 103.1668*math.Exp(-0.04354*drop) - 3.1669
 	return math.Max(0, math.Min(100, acc))
+}
+
+// ExpectedPoints is Chess.com's expected points for a centipawn score, on
+// 0..100, as WintrChess approximates it. The grades are Chess.com's bands,
+// so they're measured on its curve: Lichess's (WinPercent) is a little
+// steeper and missed Chess.com's great 11...e4 in seyonmaran–notshekhar
+// (+7.9, runner-up +4.7: 9.9 on Lichess's, 10.2 on this). Accuracy stays
+// on Lichess's curve, where its formula comes from.
+func ExpectedPoints(cp float64) float64 {
+	cp = math.Max(-3000, math.Min(3000, cp))
+	return 100 / (1 + math.Exp(-0.0035*cp))
 }
 
 // WinPercent converts a centipawn score into the chance of winning, on 0..100.

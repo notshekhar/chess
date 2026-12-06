@@ -22,7 +22,9 @@ struct SavedGame: Codable {
 
         /// 2: Chess.com's rules: win-% bands, Book, Miss, and Brilliant as
         /// the engine's own move offering material anywhere (2026-12-06).
-        static let currentRules = 3
+        /// 3: Forced and the stricter Blunder. 4: book moves keep their
+        /// grade and carry their opening's name.
+        static let currentRules = 4
 
         var isCurrent: Bool { rules == Self.currentRules }
     }

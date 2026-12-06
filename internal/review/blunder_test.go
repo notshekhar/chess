@@ -1,6 +1,7 @@
 package review
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/notshekhar/chess/internal/chess"
@@ -39,18 +40,22 @@ func TestLosesMaterialOrGame(t *testing.T) {
 	}
 }
 
-// The only legal move is forced; its plain grade is still best.
+// The only legal move is forced.
 func TestOnlyLegalMoveIsForced(t *testing.T) {
 	before, after, m := step(t, "7k/8/8/8/8/8/6q1/7K w - - 0 1", "Kxg2", nil, 0, 0)
 	before.best, before.hasBest = m, true
 	got := verdict(before, after, m, chess.NoMove, nil, 0, 0)
-	if got.Class != Forced || got.Raw != Best {
-		t.Errorf("Kxg2, the only move, is %s (plain %s), want forced (plain best)", got.Class, got.Raw)
+	if got.Class != Forced {
+		t.Errorf("Kxg2, the only move, is %s, want forced", got.Class)
 	}
 }
 
-func TestPlainIgnoresTheRules(t *testing.T) {
-	if Plain(true, 50) != Best || Plain(false, 30) != Blunder || Plain(false, 3) != Good {
-		t.Error("plain grades aren't the engine's alone")
+// 1.e4 is theory: it keeps its grade and carries the opening's name.
+func TestBookMovesKeepTheirGrade(t *testing.T) {
+	before, after, m := step(t, chess.StartFEN, "e4", nil, 30, -30)
+	before.best, before.hasBest = m, true
+	got := verdict(before, after, m, chess.NoMove, nil, 0, 0)
+	if got.Class != Best || !strings.Contains(got.Opening, "King's Pawn") {
+		t.Errorf("1.e4 is %s in %q, want best in the King's Pawn opening", got.Class, got.Opening)
 	}
 }

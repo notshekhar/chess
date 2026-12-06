@@ -40,12 +40,13 @@ extension AppState {
               // Read again after the wait, so a save made meanwhile isn't overwritten.
               let saved = (try? store.load(row.id)) ?? nil,
               let (updated, newMoves) = saved.adopting(game, stillLive: fetched.live) else { return }
+        let tree = GameTree.rebuild(updated).0
         do {
-            try store.save(updated, title: row.title, moves: GameTree.rebuild(updated).0.mainline.count, id: row.id)
+            try store.save(updated, title: row.title, moves: tree.mainline.count, id: row.id)
         } catch {
             return notice = "Couldn't keep \(row.title) in sync: \(error.localizedDescription)"
         }
-        if newMoves > 0 { unseenMoves[row.id, default: 0] += newMoves }
+        library.grew(row.id, from: tree.gameLength - newMoves, to: tree.gameLength, inView: false)
         refreshSaved()
     }
 }
@@ -75,20 +76,23 @@ extension AppState {
         }
     }
 
-    /// Both boards may follow the same game: the move counts once, by the
-    /// first board showing it, and not at all if either is in view.
-    func noteUnseen(_ moves: Int) {
-        guard moves > 0, let id = savedID else { return }
-        let showing = AppState.boards.filter { $0.savedID == id }
-        guard !showing.contains(where: \.onScreen), showing.first === self else { return }
-        unseenMoves[id, default: 0] += moves
+    /// This board's game grew from `before` plies to `after`. Either board
+    /// (or both) may report it; the library counts it once either way.
+    func noteGrowth(from before: Int, to after: Int) {
+        guard after > before, let id = savedID else { return }
+        library.grew(id, from: before, to: after, inView: Self.isInView(id))
+    }
+
+    /// Whether a board showing game id can be seen.
+    static func isInView(_ id: Int64) -> Bool {
+        boards.contains { $0.savedID == id && $0.onScreen }
     }
 
     /// This board just came into view: ready it, and its game's moves are seen.
     func cameOnScreen() {
         boot()
         if role == .menu { reloadSettings() }
-        if let id = savedID { unseenMoves[id] = nil }
+        if let id = savedID { library.saw(id, upTo: tree.gameLength) }
         // A board that sat hidden may hold a clock from its last poll; read the site now.
         syncLiveNow()
     }

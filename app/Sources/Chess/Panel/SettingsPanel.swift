@@ -34,7 +34,7 @@ struct SettingsPanel: View {
             PieceSection()
             SoundSection()
         case .engine: EngineSection()
-        case .review: ReviewSection()
+        case .engines: EnginesSection()
         case .general: GeneralSection()
         }
     }

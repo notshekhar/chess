@@ -15,25 +15,28 @@ struct LiveState {
     /// as it is instead of running Stockfish again.
     var finished: [String: Analysis] = [:]
 
-    /// Whether a finished search answers what's being asked: deep enough, and
-    /// with enough lines (or every legal move, when there are fewer).
-    static func reusable(_ done: Analysis?, depth: Int, lines: Int, legalMoves: Int?) -> Bool {
-        guard let done, done.done, done.depth >= depth else { return false }
+    /// Whether a finished search answers what's being asked: by the engine
+    /// asked for, deep enough, and with enough lines (or every legal move,
+    /// when there are fewer).
+    static func reusable(_ done: Analysis?, engine: String, depth: Int, lines: Int, legalMoves: Int?) -> Bool {
+        guard let done, done.done, done.engineID == engine, done.depth >= depth else { return false }
         return done.lines.count >= min(lines, legalMoves ?? lines)
     }
 
     /// Whether the lines on screen stay up over a new update: a new search
     /// (Go deeper, or coming back to a position) restarts at depth 1, since
-    /// Stockfish can't extend a search, so the deeper lines stay until it passes them.
+    /// Stockfish can't extend a search, so the deeper lines stay until it
+    /// passes them. Another engine's lines give way at once.
     static func holds(_ shown: Analysis?, against update: Analysis) -> Bool {
-        guard let shown, shown.fen == update.fen else { return false }
+        guard let shown, shown.fen == update.fen, shown.engineID == update.engineID else { return false }
         return shown.depth > update.depth && shown.lines.count >= update.lines.count
     }
 
     /// Keeps the better of two searches of one position: finished beats
-    /// unfinished, then deeper, then more lines.
+    /// unfinished, then deeper, then more lines. A search by another engine
+    /// replaces it: the newest pick is the one asked about.
     mutating func keep(_ a: Analysis) {
-        if let old = finished[a.fen] {
+        if let old = finished[a.fen], old.engineID == a.engineID {
             let rank = { (x: Analysis) in (x.done ? 1 : 0, x.depth, x.lines.count) }
             if rank(old) > rank(a) { return }
         }
@@ -180,14 +183,14 @@ extension AppState {
         // The bar needs only the best line.
         let lines = live.enabled ? live.lineCount : 1
         let done = live.finished[fen]
-        if LiveState.reusable(done, depth: searchDepth, lines: lines, legalMoves: position?.legal.count) {
+        if LiveState.reusable(done, engine: searchEngine, depth: searchDepth, lines: lines, legalMoves: position?.legal.count) {
             client.fire("stop")
             live.analysis = done
             return
         }
         // Show what's known while the engine carries on.
         if let done { live.analysis = done }
-        client.fire("analyse", ["fen": fen, "multipv": lines, "depth": searchDepth])
+        client.fire("analyse", ["fen": fen, "multipv": lines, "depth": searchDepth, "engine": searchEngine])
     }
 
     func received(_ analysis: Analysis) {

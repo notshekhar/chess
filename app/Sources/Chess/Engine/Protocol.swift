@@ -110,6 +110,11 @@ struct Analysis: Codable, Equatable {
     let nps: Int
     let done: Bool
     let lines: [LiveLine]
+    /// The engine that searched (EnginePicks ids); nil in games saved before there was a choice.
+    var engine: String?
+
+    /// Searches from before there was a choice ran on the installed Stockfish.
+    var engineID: String { engine ?? EnginePicks.installed }
 }
 
 /// A move's verdict from the review, in descending order of quality.

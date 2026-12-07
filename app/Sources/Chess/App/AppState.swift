@@ -147,6 +147,13 @@ final class AppState {
     var live = LiveState()
     /// How deep each search goes (Settings > Engine and Review).
     var depths = EngineDepths.saved()
+    /// Which engine each search runs on (Settings > Engine and Review).
+    var picks = EnginePicks.saved()
+    /// The engines chess-engine offers (Settings > Engines), downloads under
+    /// way by engine id, and why the last one failed.
+    var engineList: [EngineInfo] = []
+    var downloads: [String: EngineDownload] = [:]
+    var engineFailures: [String: String] = [:]
     /// With the engine off, still search for the eval bar (no lines or arrows).
     var evalBarOnly = UserDefaults.standard.bool(forKey: "evalBarOnly") {
         didSet { UserDefaults.standard.set(evalBarOnly, forKey: "evalBarOnly") }
@@ -238,6 +245,7 @@ final class AppState {
         Task {
             do {
                 engineName = try await client.call("hello", as: Hello.self).engine
+                loadEngines()
                 loadBots()
                 resumeUnfinishedBotGame()
             } catch {
@@ -343,6 +351,7 @@ final class AppState {
         case "reviewMove": if let m = try? decoder.decode(ReviewMove.self, from: data) { received(m) }
         case "reviewDone": if let d = try? decoder.decode(ReviewDone.self, from: data) { received(d) }
         case "reviewError": review.failed = true
+        case "engineProgress": if let p = try? decoder.decode(EngineProgress.self, from: data) { received(p) }
         default: break
         }
     }

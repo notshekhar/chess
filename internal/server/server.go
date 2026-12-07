@@ -2,9 +2,9 @@ package server
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"runtime"
@@ -12,7 +12,7 @@ import (
 
 	"github.com/notshekhar/chess/internal/bot"
 	"github.com/notshekhar/chess/internal/chesscom"
-	"github.com/notshekhar/chess/internal/engine"
+	"github.com/notshekhar/chess/internal/engines"
 	"github.com/notshekhar/chess/internal/game"
 	"github.com/notshekhar/chess/internal/lichess"
 	"github.com/notshekhar/chess/internal/review"
@@ -24,30 +24,37 @@ const Version = "0.1.0"
 // maxLine bounds one request; a long PGN with clocks is a few hundred KB.
 const maxLine = 16 << 20
 
-// Server owns up to three Stockfish processes: one for the live analysis of
-// the board, one for the game review, so a review never stalls the eval bar,
-// and one for a bot opponent.
+// Server owns the engine processes: one for the live analysis of the
+// board, a pool for the game review, so a review never stalls the eval bar,
+// and one for a bot opponent. The live search and the review each run the
+// engine the app picked for them (the installed Stockfish unless it picked
+// a downloaded one); the bot always plays the installed Stockfish.
 type Server struct {
-	stockfish string
+	store     *engines.Store
+	installer *engines.Installer
+	downloads downloads
 	out       *writer
 	chesscom  *chesscom.Client
 	lichess   *lichess.Client
 
 	engineMu   sync.Mutex
-	liveEng    *engine.Engine
-	reviewEngs []*engine.Engine
-	botEng     *engine.Engine
+	liveEng    slot
+	reviewEngs []slot
+	botEng     slot
 	botMu      sync.Mutex
 
 	live       job
 	reviews    reviewQueue
-	reviewMemo *review.Memo // searches every review shares, so a re-review only searches what's new
+	memos      map[string]*review.Memo // each engine's searches every review shares, so a re-review only searches what's new
 	nextReview int
 }
 
-// New makes a server that will run the Stockfish binary at path.
+// New makes a server whose installed Stockfish is the binary at path, with
+// downloaded engines in the app's home.
 func New(path string, w io.Writer) *Server {
-	return &Server{stockfish: path, out: newWriter(w), chesscom: chesscom.New(), lichess: lichess.New()}
+	store := engines.NewStore(path)
+	return &Server{store: store, installer: engines.NewInstaller(store), out: newWriter(w),
+		chesscom: chesscom.New(), lichess: lichess.New(), memos: map[string]*review.Memo{}}
 }
 
 // Serve answers requests until r ends, which is how it learns the app has
@@ -73,7 +80,7 @@ func (s *Server) Serve(r io.Reader) error {
 
 // slow methods wait on the network or a bot's search, so they answer from their own goroutine
 // and never hold up the board's requests behind them.
-var slow = map[string]bool{"chesscomGames": true, "gameByLink": true, "lichessGames": true, "botMove": true, "botDraw": true}
+var slow = map[string]bool{"chesscomGames": true, "gameByLink": true, "lichessGames": true, "botMove": true, "botDraw": true, "installEngine": true}
 
 func (s *Server) answer(req request) {
 	result, err := s.dispatch(req)
@@ -135,6 +142,14 @@ func (s *Server) dispatch(req request) (any, error) {
 		return decodeAnd(req.Params, s.botMove)
 	case "botDraw":
 		return decodeAnd(req.Params, s.botDraw)
+	case "engines":
+		return s.store.Statuses(), nil
+	case "installEngine":
+		return decodeAnd(req.Params, s.installEngine)
+	case "cancelInstall":
+		return decodeAnd(req.Params, func(p engineParams) (any, error) { s.downloads.cancel(p.ID); return struct{}{}, nil })
+	case "removeEngine":
+		return decodeAnd(req.Params, s.removeEngine)
 	case "puzzleNext":
 		return decodeAnd(req.Params, nextPuzzle)
 	case "puzzleDaily":
@@ -171,8 +186,12 @@ func decodeAnd[P any](raw json.RawMessage, handle func(P) (any, error)) (any, er
 	return handle(p)
 }
 
+// hello starts the live engine (the installed Stockfish, or the one already searching).
 func (s *Server) hello() (any, error) {
-	e, err := s.engine(&s.liveEng, liveThreads(), 256)
+	s.engineMu.Lock()
+	id := cmp.Or(s.liveEng.id, engines.System)
+	s.engineMu.Unlock()
+	e, err := s.start(&s.liveEng, id, liveThreads(), liveHashMB)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +209,10 @@ func (s *Server) startAnalysis(p analyseParams) (any, error) {
 	}
 	// MultiPV beyond the legal move count would never report its last rank.
 	p.MultiPV = min(max(p.MultiPV, 1), len(pos.Legal))
-	e, err := s.engine(&s.liveEng, liveThreads(), 256)
+	if p.Engine, err = s.resolve(p.Engine); err != nil {
+		return nil, err
+	}
+	e, err := s.start(&s.liveEng, p.Engine, liveThreads(), liveHashMB)
 	if err != nil {
 		return nil, err
 	}
@@ -199,65 +221,29 @@ func (s *Server) startAnalysis(p analyseParams) (any, error) {
 }
 
 func (s *Server) startReview(p reviewParams) (any, error) {
-	pool, err := s.reviewPool()
+	id, err := s.resolve(p.Engine)
 	if err != nil {
 		return nil, err
 	}
 	s.nextReview++
-	id := s.nextReview
-	if s.reviewMemo == nil {
-		s.reviewMemo = review.NewMemo()
-	}
-	memo := s.reviewMemo
-	start := func() { s.reviews.add(id, func(ctx context.Context) { runReview(ctx, pool, memo, id, p, s.out) }) }
-	return afterReply{result: map[string]int{"review": id}, start: start}, nil
-}
-
-// reviewPool starts the review's engines on first use: one Stockfish per
-// worker, each searching its own run of positions on one thread.
-func (s *Server) reviewPool() ([]review.Analyzer, error) {
-	if len(s.reviewEngs) == 0 {
-		s.reviewEngs = make([]*engine.Engine, reviewWorkers())
-	}
-	pool := make([]review.Analyzer, len(s.reviewEngs))
-	for i := range s.reviewEngs {
-		e, err := s.engine(&s.reviewEngs[i], 1, reviewHashMB)
+	n := s.nextReview
+	run := func(ctx context.Context) {
+		pool, err := s.reviewPool(id)
 		if err != nil {
-			return nil, err
+			s.out.emit("reviewError", map[string]any{"review": n, "error": err.Error()})
+			return
 		}
-		pool[i] = e
+		runReview(ctx, pool, s.memo(id), n, p, s.out)
 	}
-	return pool, nil
-}
-
-// engine starts the process behind slot on first use.
-func (s *Server) engine(slot **engine.Engine, threads, hashMB int) (*engine.Engine, error) {
-	s.engineMu.Lock()
-	defer s.engineMu.Unlock()
-	if *slot != nil {
-		return *slot, nil
-	}
-	if s.stockfish == "" {
-		return nil, errors.New("stockfish not found (brew install stockfish)")
-	}
-	e, err := engine.Start(s.stockfish, threads, hashMB)
-	if err != nil {
-		return nil, err
-	}
-	*slot = e
-	return e, nil
+	start := func() { s.reviews.add(n, run) }
+	return afterReply{result: map[string]any{"review": n, "engine": id}, start: start}, nil
 }
 
 func (s *Server) close() {
+	s.downloads.stop()
 	s.live.stop()
 	s.reviews.stop()
-	s.engineMu.Lock()
-	defer s.engineMu.Unlock()
-	for _, e := range append([]*engine.Engine{s.liveEng, s.botEng}, s.reviewEngs...) {
-		if e != nil {
-			e.Close()
-		}
-	}
+	s.closeEngines()
 }
 
 // Half the cores for the board; the review gets one single-threaded engine
@@ -271,3 +257,6 @@ func reviewWorkers() int { return max(1, min(5, runtime.NumCPU()/2)) }
 
 // reviewHashMB per review engine: each holds only its own run of positions.
 const reviewHashMB = 64
+
+// liveHashMB for the board's engine, which searches one position deep.
+const liveHashMB = 256

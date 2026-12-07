@@ -17,16 +17,18 @@ type analyseParams struct {
 	FEN     string `json:"fen"`
 	MultiPV int    `json:"multipv"`
 	Depth   int    `json:"depth"`
+	Engine  string `json:"engine"` // an engines id; "" for the installed Stockfish
 }
 
 // Analysis is one snapshot of the live search. Scores are from White's view.
 type Analysis struct {
-	FEN   string     `json:"fen"`
-	Depth int        `json:"depth"`
-	Nodes int64      `json:"nodes"`
-	NPS   int64      `json:"nps"`
-	Done  bool       `json:"done"`
-	Lines []LiveLine `json:"lines"`
+	FEN    string     `json:"fen"`
+	Engine string     `json:"engine"` // the engines id searching
+	Depth  int        `json:"depth"`
+	Nodes  int64      `json:"nodes"`
+	NPS    int64      `json:"nps"`
+	Done   bool       `json:"done"`
+	Lines  []LiveLine `json:"lines"`
 }
 
 // LiveLine is one principal variation.
@@ -52,7 +54,7 @@ func analyse(ctx context.Context, e *engine.Engine, p analyseParams, out *writer
 		lines[l.Rank] = l
 		if l.Rank == p.MultiPV && time.Since(last) >= liveInterval {
 			last = time.Now()
-			out.emit("analysis", snapshot(p.FEN, lines, flip, false))
+			out.emit("analysis", snapshot(p, lines, flip, false))
 		}
 	}
 	res, err := e.Analyze(ctx, p.FEN, engine.Options{MultiPV: p.MultiPV, Depth: p.Depth}, onLine)
@@ -63,11 +65,12 @@ func analyse(ctx context.Context, e *engine.Engine, p analyseParams, out *writer
 	for _, l := range res.Lines {
 		final[l.Rank] = l
 	}
-	out.emit("analysis", snapshot(p.FEN, final, flip, true))
+	out.emit("analysis", snapshot(p, final, flip, true))
 }
 
-func snapshot(fen string, lines map[int]engine.Line, flip, done bool) Analysis {
-	a := Analysis{FEN: fen, Done: done, Lines: make([]LiveLine, 0, len(lines))}
+func snapshot(p analyseParams, lines map[int]engine.Line, flip, done bool) Analysis {
+	fen := p.FEN
+	a := Analysis{FEN: fen, Engine: p.Engine, Done: done, Lines: make([]LiveLine, 0, len(lines))}
 	for rank := 1; rank <= len(lines); rank++ {
 		l, ok := lines[rank]
 		if !ok {

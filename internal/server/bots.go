@@ -8,8 +8,12 @@ import (
 
 	"github.com/notshekhar/chess/internal/bot"
 	"github.com/notshekhar/chess/internal/engine"
+	"github.com/notshekhar/chess/internal/engines"
 	"github.com/notshekhar/chess/internal/game"
 )
+
+// botHashMB: a bot searches shallow, one move at a time.
+const botHashMB = 64
 
 type botMoveParams struct {
 	FEN         string `json:"fen"`
@@ -35,7 +39,7 @@ func (s *Server) botMove(p botMoveParams) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	e, err := s.engine(&s.botEng, 1, 64)
+	e, err := s.start(&s.botEng, engines.System, 1, botHashMB)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +65,7 @@ type botDrawResult struct {
 
 // botDraw answers a draw offer on the bot's own Stockfish (bot.AcceptsDraw).
 func (s *Server) botDraw(p botDrawParams) (any, error) {
-	e, err := s.engine(&s.botEng, 1, 64)
+	e, err := s.start(&s.botEng, engines.System, 1, botHashMB)
 	if err != nil {
 		return nil, err
 	}

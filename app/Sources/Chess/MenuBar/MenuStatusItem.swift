@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The knight in the menu bar, made in AppKit so a click can do the right
-/// thing: with the board popped out it brings that window to the front of
-/// everything; otherwise it drops the menu bar app down under the knight.
+/// thing: it opens the menu bar app if it's closed and closes it if it's
+/// open, the popped-out window too (it stays on top, so it's always in view).
 /// Next to the knight: "VS" when someone on the network challenges you,
 /// "MOVE" when it's your move in a local game and the window is away, "+3"
 /// when live games have moves you haven't seen, or "LIVE" while any game is
@@ -29,7 +29,7 @@ final class MenuStatusItem: NSObject {
     var isDroppedDown: Bool { dropDown.isShown }
 
     @objc private func clicked() {
-        if MenuPopout.isOpen { return MenuPopout.show() }
+        if MenuPopout.isOpen { return MenuPopout.close() }
         guard let button = item?.button else { return }
         dropDown.toggle(under: button)
     }
@@ -75,7 +75,11 @@ private final class MenuDropDown {
         isShown = false
         outsideClicks.stop()
         panel.orderOut(nil)
+        litKnight?.highlight(false)
     }
+
+    /// The knight it hangs from, lit while it's open like a menu's title.
+    private weak var litKnight: NSStatusBarButton?
 
     private func show(under button: NSStatusBarButton) {
         guard let knight = button.window?.convertToScreen(button.convert(button.bounds, to: nil)),
@@ -88,8 +92,14 @@ private final class MenuDropDown {
         // Key without activating Chess: activating would bring the window up too.
         panel.makeKeyAndOrderFront(nil)
         isShown = true
-        // The knight's own window is left out: its click toggles instead.
-        outsideClicks.start(keeping: [panel, button.window]) { [weak self] in self?.close() }
+        litKnight = button
+        button.highlight(true)
+        // A press on the knight is left to its own click, which toggles. Counted
+        // as outside, it closed the panel and the click opened it straight
+        // back: with Chess in the background that press reaches only the
+        // global monitor, which can't tell it's ours (found 2026-12-07).
+        let knightFrame = { button.window.map { $0.convertToScreen(button.convert(button.bounds, to: nil)) } }
+        outsideClicks.start(keeping: [panel, button.window], sparing: knightFrame) { [weak self] in self?.close() }
         AppState.menu.cameOnScreen()
     }
 
@@ -126,14 +136,17 @@ private final class OutsideClicks {
     private var monitors: [Any] = []
     private static let presses: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
 
-    func start(keeping kept: [NSWindow?], outside: @escaping @MainActor () -> Void) {
+    /// `spared`: a part of the screen whose presses never count (the knight).
+    func start(keeping kept: [NSWindow?], sparing spared: @escaping @MainActor () -> NSRect?,
+               outside: @escaping @MainActor () -> Void) {
         stop()
         let keep = kept.compactMap { $0 }
+        let onSpared = { spared()?.contains(NSEvent.mouseLocation) == true }
         let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: Self.presses) { _ in
-            MainActor.assumeIsolated { outside() }
+            MainActor.assumeIsolated { if !onSpared() { outside() } }
         }
         let ours = NSEvent.addLocalMonitorForEvents(matching: Self.presses) { event in
-            if !Self.isInside(event.window, keep) { outside() }
+            if !Self.isInside(event.window, keep), !onSpared() { outside() }
             return event
         }
         monitors = [elsewhere, ours].compactMap { $0 }

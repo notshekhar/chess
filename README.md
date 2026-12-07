@@ -220,13 +220,27 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   castling, trades, material won, new attacks, saving a piece, or for a
   mistake what it loses and what was better, shown as a green arrow). Worked
   out from the board and Stockfish's lines in `internal/review/ideas.go`.
+- **Engines**: besides the Stockfish on the Mac, `chess-engine` downloads
+  official Mac builds from Stockfish's GitHub releases (the newest
+  `stockfish-dev-*` prerelease is the 20 preview; the universal build since
+  19, Apple Silicon or AVX2 → SSE4.1 → plain x86-64 before it, each tried
+  until one answers the UCI handshake) and Stockfish 19 Lite (the npm
+  `stockfish` package's small-network WebAssembly build, 1.7 MB from unpkg,
+  run with Node.js). A download replaces what was there only once it runs.
+  They live in `$CHESS_HOME/engines/<id>/` (default `~/.chess/engines`).
+  The live search and the review each run on the engine picked for them
+  (a pick that isn't installed falls back to the installed Stockfish); the
+  bots always play the installed one. Searches are kept per engine: a
+  stored search by another engine is never reused. `internal/engines`.
 - **Settings** (**⌘,**, the gear at the rail's foot) is its own page, its
   sections in the panel: **Appearance** (board colours, pieces and sounds),
-  **Engine** (on/off, eval bar, 1–5 lines, arrows for every line, and the
-  depths: where the engine stops, how far **Go deeper** goes, and the eval
-  bar's quiet search with the engine off), **Review** (review depth, 10–24;
-  a 90-move game took 10 s at 14, 32 s at 18, 2 min 17 s at 22 here; show
-  book moves) and **General** (sounds), with a big preview board on the
+  **Engine** (on/off, eval bar, 1–5 lines, arrows for every line; for
+  each job an engine and a depth: the analysis (Go deeper uses its engine
+  and goes to its own depth), the eval bar's quiet search with the engine
+  off, and the review (10–24; a 90-move game took 10 s at 14, 32 s at 18,
+  2 min 17 s at 22 here); and whether the review shows book moves), **Engines** (Stockfish versions to download, update or
+  remove: the 20 preview (today's development build), 19, 19 Lite, 18,
+  17.1, 17 and 16.1; see below) and **General** (sounds), with a big preview board on the
   right in what you've picked and buttons to hear each sound. Each list has a **+** for your own:
   - a **board**: a name and four colours (light and dark squares, the
     last-move tint on each), from swatches or typed as hex, drawn live on the preview;
@@ -343,7 +357,8 @@ CHESS_SHOT=/tmp/shot.png CHESS_SHOT_PGN=game.pgn CHESS_SHOT_PLY=20 \
 # CHESS_SHOT_REVIEW_BOT=<title words> opens that bot game on Play and presses Review.
 # CHESS_SHOT_QUICK=/tmp/quick.png also draws the menu bar app, on CHESS_SHOT_MENU_TAB=games|board|puzzles;
 # CHESS_SHOT_MENU_GAME=1 opens the newest save on its board.
-# CHESS_SHOT_SETTINGS=list|edit|custom|engine|review|general opens Settings, or that section (point CHESS_HOME at a temp folder).
+# CHESS_SHOT_SETTINGS=list|edit|custom|engine|engines|general opens Settings, or that section (point CHESS_HOME at a temp folder).
+# CHESS_SHOT_ENGINE=<engine id> searches on that downloaded engine for the run (sf-19-lite, sf-preview…; temp CHESS_HOME).
 # CHESS_SHOT_LAN=lobby|challenge|game|over opens Local play against a second app on loopback, no Bonjour (temp CHESS_HOME).
 ```
 

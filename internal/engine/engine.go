@@ -93,7 +93,17 @@ func (e *Engine) Name() string { return e.name }
 // Start launches an engine process. path is the Stockfish binary; threads and
 // hashMB configure it once at startup.
 func Start(path string, threads, hashMB int) (*Engine, error) {
-	cmd := exec.Command(path)
+	return StartCommand([]string{path}, threads, hashMB)
+}
+
+// StartCommand launches an engine run by a command with arguments, such as
+// a WebAssembly build under Node: argv[0] is the program.
+func StartCommand(argv []string, threads, hashMB int) (*Engine, error) {
+	if len(argv) == 0 {
+		return nil, errors.New("engine: no command")
+	}
+	path := argv[0]
+	cmd := exec.Command(path, argv[1:]...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

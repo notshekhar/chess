@@ -30,7 +30,7 @@ struct MenuWindowReader: NSViewRepresentable {
 
 /// The menu bar app popped out: the same app in a small window that stays
 /// on top of other windows, on every Space, until you close it. While it's
-/// open the menu bar's knight brings it forward instead of dropping down.
+/// open the menu bar's knight closes it instead of dropping down.
 @MainActor
 enum MenuPopout {
     private static var window: NSWindow?

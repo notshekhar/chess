@@ -61,6 +61,7 @@ extension AppState {
         do {
             try saveReview(parked)
             refreshSaved()
+            shareFinishedReview(of: parked.gameID, moves: parked.moves, parked.state)
         } catch {
             notice = "Couldn't keep the review of \(parked.title): \(error.localizedDescription)"
         }

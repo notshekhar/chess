@@ -22,6 +22,7 @@ type reviewParams struct {
 	Moves       []string `json:"moves"`
 	TimeControl string   `json:"timeControl"` // the PGN tag, for the game-rating model
 	Depth       int      `json:"depth"`       // 0: reviewDepth
+	Engine      string   `json:"engine"`      // an engines id; "" for the installed Stockfish
 }
 
 // depth is the asked-for depth, kept within what a review can use.

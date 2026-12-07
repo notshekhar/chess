@@ -22,7 +22,7 @@ struct EngineCard: View {
                 .frame(width: 50, height: 40)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Theme.chip))
             VStack(alignment: .leading, spacing: 4) {
-                Text(state.engineName ?? state.engineProblem ?? "Starting engine…")
+                Text(state.searchingName ?? state.engineProblem ?? "Starting engine…")
                     .font(Theme.ui(13, .semibold)).foregroundStyle(state.engineProblem == nil ? Theme.text : Theme.fail)
                     .lineLimit(1)
                 HStack(spacing: 6) {

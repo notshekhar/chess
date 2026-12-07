@@ -14,6 +14,8 @@ struct GeneralSection: View {
     }
 }
 
+/// The engine on the board and the review: each job's engine and depth,
+/// lines and arrows, and how the review grades opening moves.
 struct EngineSection: View {
     @Environment(AppState.self) private var state
 
@@ -28,26 +30,40 @@ struct EngineSection: View {
                 LineCountPicker()
             }
             SettingRow(title: "Arrows for every line", on: state.lineArrows) { state.setLineArrows(!state.lineArrows) }
-            SectionTitle(title: "DEPTH").padding(.top, 8)
-            DepthRow(title: "Search to", value: state.depths.engine, range: EngineDepths.liveRange) { state.depths.with(engine: $0) }
-            DepthRow(title: "Go deeper to", value: state.depths.deeper,
-                     range: (state.depths.engine + 1)...EngineDepths.deeperRange.upperBound) { state.depths.with(deeper: $0) }
-            DepthRow(title: "Eval bar only", value: state.depths.evalBar, range: EngineDepths.liveRange) { state.depths.with(evalBar: $0) }
-            Hint("How many moves ahead (plies) Stockfish looks before it stops: 18 is strong and quick. Each step deeper takes roughly twice as long. The eval bar's depth is used when the engine is off and only the bar searches.")
+            JobsSection().padding(.top, 8)
+            ReviewSwitches().padding(.top, 8)
         }
     }
 }
 
-struct ReviewSection: View {
+/// Each job's engine (more in Engines) and depth.
+private struct JobsSection: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "ENGINE AND DEPTH")
+            JobRow(title: "Analysis", engine: state.picks.analysis, setEngine: { state.picks.with(analysis: $0) },
+                   depth: state.depths.engine, range: EngineDepths.liveRange) { state.depths.with(engine: $0) }
+            DepthRow(title: "Go deeper to", value: state.depths.deeper,
+                     range: (state.depths.engine + 1)...EngineDepths.deeperRange.upperBound) { state.depths.with(deeper: $0) }
+            JobRow(title: "Eval bar only", engine: state.picks.evalBar, setEngine: { state.picks.with(evalBar: $0) },
+                   depth: state.depths.evalBar, range: EngineDepths.liveRange) { state.depths.with(evalBar: $0) }
+            JobRow(title: "Review", engine: state.picks.review, setEngine: { state.picks.with(review: $0) },
+                   depth: state.depths.review, range: EngineDepths.reviewRange) { state.depths.with(review: $0) }
+            Hint("Each job runs on its own engine (more in Engines) and stops at its own depth: how many moves ahead (plies) it looks. 18 is strong and quick; each step deeper takes roughly twice as long. Go deeper uses the analysis engine; the eval bar's pick is used when the engine is off and only the bar searches.")
+            Hint("A deeper review judges moves more surely but takes longer: a 90-move game took 10 s at 14, 32 s at 18 and over 2 minutes at 22. Games already reviewed keep their review; ↻ on the review card redoes it with these settings.")
+        }
+    }
+}
+
+private struct ReviewSwitches: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             SectionTitle(title: "REVIEW")
-            DepthRow(title: "Review depth", value: state.depths.review, range: EngineDepths.reviewRange) { state.depths.with(review: $0) }
-            Hint("Deeper reviews judge moves more surely but take longer: a 90-move game took 10 s at 14, 32 s at 18 and over 2 minutes at 22. Games already reviewed keep their review; ↻ on the review card redoes it at this depth.")
             SettingRow(title: "Show book moves", on: state.showBookMoves) { state.setShowBookMoves(!state.showBookMoves) }
-                .padding(.top, 6)
             Hint("Moves still in a known opening (Lichess's list of named openings) read as Book. Off, they're graded like any other move.")
         }
     }
@@ -66,6 +82,26 @@ private struct DepthRow: View {
             Text(title).font(Theme.ui(12.5)).foregroundStyle(Theme.text)
             Spacer()
             DepthStepper(value: value, range: range) { state.setDepths(change($0)) }
+        }
+    }
+}
+
+/// A job's engine and depth, side by side.
+private struct JobRow: View {
+    @Environment(AppState.self) private var state
+    let title: String
+    let engine: String
+    let setEngine: (String) -> EnginePicks
+    let depth: Int
+    let range: ClosedRange<Int>
+    let setDepth: (Int) -> EngineDepths
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).font(Theme.ui(12.5)).foregroundStyle(Theme.text)
+            Spacer(minLength: 8)
+            EnginePicker(picked: engine) { state.setPicks(setEngine($0)) }
+            DepthStepper(value: depth, range: range) { state.setDepths(setDepth($0)) }
         }
     }
 }

@@ -40,7 +40,7 @@ extension AppState {
         let request = review.request
         let moves = ids.compactMap { tree[$0].ply?.uci }
         let params: [String: Any] = ["startFen": tree[GameTree.root].fen, "moves": moves, "timeControl": tags["TimeControl"] ?? "",
-                                     "depth": depths.review]
+                                     "depth": depths.review, "engine": picks.review]
         let home = boardPage
         Task {
             let started = try? await client.call("review", params, as: ReviewStarted.self)
@@ -125,6 +125,9 @@ extension AppState {
         onBoard(page) {
             review.summary = d
             saveShownGame()
+            if let game = shownGame {
+                shareFinishedReview(of: game.id, moves: review.nodes.compactMap { tree[$0].ply?.uci }, review)
+            }
         }
     }
 

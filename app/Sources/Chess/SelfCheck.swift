@@ -24,6 +24,7 @@ enum SelfCheck {
         endingsStampTheLastMove()
         pagesFollowWhatYouOpen()
         menuAppStandsApart()
+        aFinishedReviewReachesTheOtherBoard()
         pagesKeepTheirOwnBoards()
         oldReviewsAreRedone()
         bookMovesFollowTheSetting()
@@ -36,6 +37,7 @@ enum SelfCheck {
         finishedSearchesAreReused()
         goingDeeperKeepsTheLines()
         depthsFollowTheSettings()
+        enginePicksFollowTheSettings()
         lanRules()
         localGamePlaysOverTheNetwork()
         print(failures == 0 ? "selfcheck: ok" : "selfcheck: \(failures) failed")
@@ -106,6 +108,9 @@ enum SelfCheck {
         check(LiveState.holds(shown, against: at(3)) && LiveState.holds(shown, against: at(17)), "a restarted search doesn't replace deeper lines")
         check(!LiveState.holds(shown, against: at(19)) && !LiveState.holds(shown, against: at(3, fen: "other")),
               "a deeper search, or another position, takes over")
+        var otherEngine = at(3)
+        otherEngine.engine = "sf-preview"
+        check(!LiveState.holds(shown, against: otherEngine), "another engine's search takes over at once")
     }
 
     static func placementReadsFEN() {
@@ -611,24 +616,30 @@ enum SelfCheck {
         check((try? store.puzzleProgress(today: today)) == PuzzleProgress(), "starting over clears rating, level and streak")
     }
 
-    /// A stored search answers a request only if it's finished, deep enough and has enough lines.
+    /// A stored search answers a request only if it's by the engine asked
+    /// for, finished, deep enough and has enough lines.
     static func finishedSearchesAreReused() {
         let line = LiveLine(rank: 1, cp: 0, mate: 0, pv: [], san: [])
-        func search(depth: Int, lines: Int, done: Bool = true) -> Analysis {
-            Analysis(fen: "f", depth: depth, nodes: 0, nps: 0, done: done, lines: Array(repeating: line, count: lines))
+        func search(depth: Int, lines: Int, done: Bool = true, engine: String? = nil) -> Analysis {
+            Analysis(fen: "f", depth: depth, nodes: 0, nps: 0, done: done, lines: Array(repeating: line, count: lines), engine: engine)
         }
-        check(LiveState.reusable(search(depth: 18, lines: 3), depth: 18, lines: 3, legalMoves: 20), "same request reused")
-        check(LiveState.reusable(search(depth: 20, lines: 3), depth: 18, lines: 2, legalMoves: nil), "deeper, wider search reused")
-        check(!LiveState.reusable(search(depth: 18, lines: 3), depth: 20, lines: 3, legalMoves: 20), "go deeper searches again")
-        check(!LiveState.reusable(search(depth: 18, lines: 1), depth: 18, lines: 3, legalMoves: 20), "more lines searches again")
-        check(LiveState.reusable(search(depth: 18, lines: 1), depth: 18, lines: 3, legalMoves: 1), "an only move needs one line")
-        check(!LiveState.reusable(search(depth: 18, lines: 3, done: false), depth: 18, lines: 3, legalMoves: 20), "unfinished isn't reused")
+        check(LiveState.reusable(search(depth: 18, lines: 3), engine: "stockfish", depth: 18, lines: 3, legalMoves: 20), "same request reused")
+        check(LiveState.reusable(search(depth: 20, lines: 3), engine: "stockfish", depth: 18, lines: 2, legalMoves: nil), "deeper, wider search reused")
+        check(!LiveState.reusable(search(depth: 18, lines: 3), engine: "stockfish", depth: 20, lines: 3, legalMoves: 20), "go deeper searches again")
+        check(!LiveState.reusable(search(depth: 18, lines: 1), engine: "stockfish", depth: 18, lines: 3, legalMoves: 20), "more lines searches again")
+        check(LiveState.reusable(search(depth: 18, lines: 1), engine: "stockfish", depth: 18, lines: 3, legalMoves: 1), "an only move needs one line")
+        check(!LiveState.reusable(search(depth: 18, lines: 3, done: false), engine: "stockfish", depth: 18, lines: 3, legalMoves: 20), "unfinished isn't reused")
+        check(!LiveState.reusable(search(depth: 24, lines: 3), engine: "sf-18", depth: 18, lines: 3, legalMoves: 20)
+              && LiveState.reusable(search(depth: 24, lines: 3, engine: "sf-18"), engine: "sf-18", depth: 18, lines: 3, legalMoves: 20),
+              "another engine's search isn't reused; one by the engine asked for is")
         var live = LiveState()
         live.keep(search(depth: 20, lines: 3))
         live.keep(search(depth: 18, lines: 3))
         check(live.finished["f"]?.depth == 20, "the deeper search is kept")
         live.keep(search(depth: 24, lines: 3, done: false))
         check(live.finished["f"]?.done == true, "a finished search beats a deeper unfinished one")
+        live.keep(search(depth: 12, lines: 3, engine: "sf-19-lite"))
+        check(live.finished["f"]?.engine == "sf-19-lite", "a search by a newly picked engine replaces a deeper one by another")
     }
 
     static func scoresRead() {

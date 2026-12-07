@@ -132,6 +132,12 @@ enum WindowShot {
                     }
                 }
             }
+            // CHESS_SHOT_ENGINE=<engine id> searches every job on it, for this run only (picks aren't saved).
+            if let id = env["CHESS_SHOT_ENGINE"] {
+                await waitFor { state.engineInfo(id)?.installed == true }
+                state.usePicks(EnginePicks(analysis: id, evalBar: id, review: id))
+                await waitFor { state.live.analysis?.engine == id && state.live.analysis?.done == true }
+            }
             // Restored before quitting, like the eval bar: the picks are saved in the user's defaults.
             let looksBefore = (state.theme, state.pieceSet, state.soundSet)
             if let look = env["CHESS_SHOT_SETTINGS"] { await showSettings(look, state) }

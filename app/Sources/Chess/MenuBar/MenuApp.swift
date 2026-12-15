@@ -13,7 +13,8 @@ struct MenuApp: View {
     static let boardSize: CGFloat = 320
     static let width = boardSize + EvalBar.width + 8 + 2 * padding
     /// Every tab gets the board tab's height, so the window never jumps.
-    static let contentHeight: CGFloat = 478
+    /// 478 before the engine row, plus its 20 pt and a 10 pt gap.
+    static let contentHeight: CGFloat = 508
     static let padding: CGFloat = 14
 
     var body: some View {

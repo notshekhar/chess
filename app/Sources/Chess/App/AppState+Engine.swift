@@ -120,6 +120,17 @@ extension AppState {
         return live.enabled ? depths.engine : depths.evalBar
     }
 
+    /// How far the search has got, as the engine cards say it: "Depth 18",
+    /// "Thinking…", "Off · bar only", or how the game ended.
+    var searchStatus: String {
+        if let over = position?.status, !over.isEmpty { return over.capitalized }
+        guard let depth = liveDepth else {
+            if live.enabled { return "Thinking…" }
+            return engineRunning ? "Off · bar only" : "Off"
+        }
+        return "Depth \(depth)"
+    }
+
     var canGoDeeper: Bool { live.enabled && !live.wentDeeper && (liveDepth ?? 0) < depths.deeper }
 
     func goDeeper() {

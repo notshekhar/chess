@@ -26,14 +26,8 @@ struct EngineCard: View {
                     .font(Theme.ui(13, .semibold)).foregroundStyle(state.engineProblem == nil ? Theme.text : Theme.fail)
                     .lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(depthText).font(Theme.ui(11)).foregroundStyle(Theme.dim).monospacedDigit()
-                    if state.live.enabled, state.position?.isOver == false, state.canGoDeeper {
-                        Button { state.goDeeper() } label: {
-                            Label("Go deeper", systemImage: "plus").font(Theme.ui(11, .medium))
-                        }
-                        .buttonStyle(ChipButtonStyle())
-                        .help("Search to depth \(state.depths.deeper)")
-                    }
+                    Text(state.searchStatus).font(Theme.ui(11)).foregroundStyle(Theme.dim).monospacedDigit()
+                    GoDeeperChip()
                 }
             }
             Spacer(minLength: 0)
@@ -58,15 +52,6 @@ struct EngineCard: View {
         return state.shownLines.lines.first?.score.label ?? "…"
     }
 
-    private var depthText: String {
-        if let over = state.position?.status, !over.isEmpty { return over.capitalized }
-        guard let depth = state.liveDepth else {
-            if state.live.enabled { return "Thinking…" }
-            return state.engineRunning ? "Off · bar only" : "Off"
-        }
-        return "Depth \(depth)"
-    }
-
     /// One slot per requested line, filled or not, so the card never changes height.
     private var lines: some View {
         let shown = state.shownLines
@@ -85,6 +70,21 @@ struct EngineCard: View {
 
     private var startNumber: Int {
         Int(state.fen.split(separator: " ").last ?? "1") ?? 1
+    }
+}
+
+/// "+ Go deeper", while the engine can search this position further.
+struct GoDeeperChip: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        if state.live.enabled, state.position?.isOver == false, state.canGoDeeper {
+            Button { state.goDeeper() } label: {
+                Label("Go deeper", systemImage: "plus").font(Theme.ui(11, .medium))
+            }
+            .buttonStyle(ChipButtonStyle())
+            .help("Search to depth \(state.depths.deeper)")
+        }
     }
 }
 

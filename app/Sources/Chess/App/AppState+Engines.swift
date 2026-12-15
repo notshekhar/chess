@@ -12,6 +12,12 @@ extension AppState {
     /// engine on, the eval bar's with only the bar searching.
     var searchEngine: String { live.enabled ? picks.analysis : picks.evalBar }
 
+    /// Which build of an engine answers for it, so a search by an older build
+    /// (before an update, or a brew upgrade) isn't reused; nil until known.
+    func engineBuild(_ id: String) -> String? {
+        id == EnginePicks.installed ? engineName : engineInfo(id)?.version
+    }
+
     /// What the engine card calls the engine searching, the one that
     /// answered (a removed pick falls back): the installed Stockfish by the
     /// name it gives itself, the preview by its build, others by their name

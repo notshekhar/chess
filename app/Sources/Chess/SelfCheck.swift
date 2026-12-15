@@ -35,6 +35,7 @@ enum SelfCheck {
         puzzlesKeepScore()
         appearanceSetsWork()
         finishedSearchesAreReused()
+        searchesAreSharedAcrossGames()
         goingDeeperKeepsTheLines()
         depthsFollowTheSettings()
         enginePicksFollowTheSettings()

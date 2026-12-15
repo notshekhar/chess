@@ -191,7 +191,7 @@ func (s *Server) hello() (any, error) {
 	s.engineMu.Lock()
 	id := cmp.Or(s.liveEng.id, engines.System)
 	s.engineMu.Unlock()
-	e, err := s.start(&s.liveEng, id, liveThreads(), liveHashMB)
+	e, err := s.start(&s.liveEng, id, liveThreads, liveHashMB)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func (s *Server) startAnalysis(p analyseParams) (any, error) {
 	if p.Engine, err = s.resolve(p.Engine); err != nil {
 		return nil, err
 	}
-	e, err := s.start(&s.liveEng, p.Engine, liveThreads(), liveHashMB)
+	e, err := s.start(&s.liveEng, p.Engine, liveThreads, liveHashMB)
 	if err != nil {
 		return nil, err
 	}
@@ -246,9 +246,12 @@ func (s *Server) close() {
 	s.closeEngines()
 }
 
-// Half the cores for the board; the review gets one single-threaded engine
-// per worker. Both stay responsive and the Mac keeps headroom for the UI.
-func liveThreads() int { return max(1, runtime.NumCPU()/2) }
+// liveThreads for the board's engine. Its searches stop at a depth, and
+// Stockfish's extra threads mostly search the same tree again: measured on a
+// 10-core Mac (MultiPV 3), five threads took 4.3x the CPU of one at depth 18
+// to answer only 10% sooner, and 4.6x at depth 22 while finishing slower. Two
+// is the one count that pays: 1.3x the CPU for 34% sooner at depth 22.
+const liveThreads = 2
 
 // Five engines: at depth 16 they review an 85-ply game in 15.5 s on a
 // 10-core Mac against 40.5 s for one two-thread engine, and eight only get

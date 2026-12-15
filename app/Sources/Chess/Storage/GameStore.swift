@@ -96,7 +96,8 @@ final class GameStore {
                 puzzle_rating INTEGER NOT NULL,
                 rating_after INTEGER NOT NULL,
                 at REAL NOT NULL
-            )
+            );
+            \(Self.createSearches)
             """)
         try addMissingColumns(db)
         return try body(db)

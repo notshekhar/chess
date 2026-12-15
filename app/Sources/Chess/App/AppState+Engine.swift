@@ -193,8 +193,15 @@ extension AppState {
         guard engineRunning else { return }
         // The bar needs only the best line.
         let lines = live.enabled ? live.lineCount : 1
-        let done = live.finished[fen]
-        if LiveState.reusable(done, engine: searchEngine, depth: searchDepth, lines: lines, legalMoves: position?.legal.count) {
+        let answers = { (a: Analysis?) in
+            LiveState.reusable(a, engine: self.searchEngine, depth: self.searchDepth, lines: lines, legalMoves: self.position?.legal.count)
+        }
+        var done = live.finished[fen]
+        if !answers(done), let shared = sharedSearch(), answers(shared) {
+            live.keep(shared)
+            done = shared
+        }
+        if answers(done) {
             client.fire("stop")
             live.analysis = done
             return
@@ -206,9 +213,25 @@ extension AppState {
 
     func received(_ analysis: Analysis) {
         live.keep(analysis)
-        if analysis.done { scheduleAutosave() }
+        if analysis.done {
+            scheduleAutosave()
+            share(analysis)
+        }
         guard analysis.fen == fen, !LiveState.holds(live.analysis, against: analysis) else { return }
         live.analysis = analysis
+    }
+
+    /// Another game's search of this position by the engine asked for, if the
+    /// shared store has one (GameStore+Searches).
+    private func sharedSearch() -> Analysis? {
+        guard let build = engineBuild(searchEngine) else { return nil }
+        return try? store.bestSearch(of: fen, engine: searchEngine, build: build)
+    }
+
+    /// Puts a finished search where every game can reuse it.
+    private func share(_ analysis: Analysis) {
+        guard let build = engineBuild(analysis.engineID) else { return }
+        try? store.keepSearch(analysis, build: build)
     }
 }
 

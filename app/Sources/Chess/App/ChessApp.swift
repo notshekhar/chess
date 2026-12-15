@@ -14,7 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainWindow.show(state, activate: !WindowShot.asked)
         // Keys go to the board of the window they're typed in.
         keys.install { MenuWindows.owns($0) ? .menu : .shared }
-        if !WindowShot.asked { MenuStatusItem.shared.install() }
+        if !WindowShot.asked {
+            MenuStatusItem.shared.install()
+            Updater.shared.start()
+        }
         quitCleanlyOnSignals()
         WindowShot.scheduleIfAsked(state)
         if let path = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("-") }) {
@@ -61,6 +64,10 @@ struct ChessApp: App {
     var body: some Scene {
         Settings { EmptyView() }
             .commands {
+                CommandGroup(after: .appInfo) {
+                    Button(Updater.shared.newVersion.map { "Update to \($0.version)…" } ?? "Check for Updates…") { state.showUpdates() }
+                        .disabled(!Updater.shared.canInstall)
+                }
                 CommandGroup(replacing: .appSettings) {
                     Button("Settings…") { state.open(.settings) }.keyboardShortcut(",")
                 }

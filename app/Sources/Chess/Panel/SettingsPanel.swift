@@ -36,6 +36,7 @@ struct SettingsPanel: View {
         case .engine: EngineSection()
         case .engines: EnginesSection()
         case .general: GeneralSection()
+        case .updates: UpdatesSection()
         }
     }
 

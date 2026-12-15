@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The settings, in sections; Settings shows one at a time.
 enum SettingsSection: String, CaseIterable {
-    case appearance, engine, engines, general
+    case appearance, engine, engines, general, updates
 
     var title: String {
         switch self {
@@ -10,6 +10,7 @@ enum SettingsSection: String, CaseIterable {
         case .engine: "Engine"
         case .engines: "Engines"
         case .general: "General"
+        case .updates: "Updates"
         }
     }
 
@@ -19,6 +20,7 @@ enum SettingsSection: String, CaseIterable {
         case .engine: "cpu"
         case .engines: "square.stack.3d.up"
         case .general: "gearshape"
+        case .updates: "arrow.down.circle"
         }
     }
 
@@ -28,6 +30,7 @@ enum SettingsSection: String, CaseIterable {
         case .engine: "Engines and depths, lines, review"
         case .engines: "Stockfish versions to download"
         case .general: "Sounds on or off"
+        case .updates: "New versions from GitHub"
         }
     }
 }

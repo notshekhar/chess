@@ -40,6 +40,7 @@ enum SelfCheck {
         enginePicksFollowTheSettings()
         lanRules()
         localGamePlaysOverTheNetwork()
+        updaterInstallsReleases()
         print(failures == 0 ? "selfcheck: ok" : "selfcheck: \(failures) failed")
         return failures == 0 ? 0 : 1
     }

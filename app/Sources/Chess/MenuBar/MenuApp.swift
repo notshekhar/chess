@@ -66,6 +66,7 @@ private struct MenuTopBar: View {
                 LiveSyncButton()
             }
             Spacer(minLength: 0)
+            UpdatePill()
             LocalGamePill()
             if poppedOut {
                 Button { MenuPopout.close() } label: { Image(systemName: "xmark") }

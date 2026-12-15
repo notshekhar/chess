@@ -101,6 +101,17 @@ extension SelfCheck {
         state.answerDraw(accept: false)
         check(spin(until: { heard.contains(.drawAnswer(gameID: "g1", accepted: false)) }), "Bob hears the draw declined")
 
+        let whiteBefore = state.match?.whiteLeft ?? 0
+        state.giveTime(60)
+        check(spin(until: { heard.contains(.giveTime(gameID: "g1", seconds: 60)) }) && state.match?.blackLeft == 115,
+              "giving Bob a minute adds it to his clock here and tells his app: \(state.match?.blackLeft ?? -1)")
+        bob.send(.giveTime(gameID: "g1", seconds: 120), to: "aaa-me")
+        bob.send(.giveTime(gameID: "g1", seconds: 3600), to: "aaa-me")
+        check(spin(until: { state.match?.whiteLeft == whiteBefore + 120 }) && state.notice?.contains("2 minutes") == true,
+              "two minutes from Bob land on your clock: \((state.match?.whiteLeft ?? 0) - whiteBefore)")
+        _ = spin(until: { false }, seconds: 0.3)
+        check(state.match?.whiteLeft == whiteBefore + 120, "a gift the app doesn't offer (an hour) is ignored")
+
         guard let tip = state.match?.tip, let nf3 = engine(state, "play", ["fen": state.tree[tip].fen, "uci": "g1f3"]) else {
             return check(false, "chess-engine plays g1f3")
         }

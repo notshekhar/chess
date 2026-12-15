@@ -17,6 +17,8 @@ enum LanMessage: Codable, Equatable {
     case drawOffer(gameID: String, number: Int)
     case drawAnswer(gameID: String, accepted: Bool)
     case resign(gameID: String)
+    /// The sender gives the other player `seconds` more on their clock.
+    case giveTime(gameID: String, seconds: Int)
     case abort(gameID: String)
     /// A clock ran out: the sender's own, or the other's, claimed.
     case flag(gameID: String, loserWhite: Bool)
@@ -30,12 +32,13 @@ enum LanMessage: Codable, Equatable {
     case ping
 
     /// Bumped when messages change shape; apps on different versions can't play.
-    static let version = 1
+    /// 2: giveTime (an app on 1 would drop it, and the clocks would disagree).
+    static let version = 2
 
     var gameID: String? {
         switch self {
         case .challenge(let id, _, _, _), .accept(let id), .decline(let id), .cancel(let id), .busy(let id),
-             .move(let id, _, _, _), .drawOffer(let id, _), .drawAnswer(let id, _), .resign(let id),
+             .move(let id, _, _, _), .drawOffer(let id, _), .drawAnswer(let id, _), .resign(let id), .giveTime(let id, _),
              .abort(let id), .flag(let id, _), .away(let id):
             id
         case .sync(let sync): sync.gameID

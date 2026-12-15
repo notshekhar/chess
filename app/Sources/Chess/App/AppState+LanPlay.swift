@@ -12,9 +12,9 @@ extension AppState {
     }
 
     private var opponentID: String? { localSession?.record.opponent.id }
-    private var opponentName: String { localSession?.record.opponent.name ?? "Your opponent" }
+    var opponentName: String { localSession?.record.opponent.name ?? "Your opponent" }
 
-    private func sendToOpponent(_ message: LanMessage) {
+    func sendToOpponent(_ message: LanMessage) {
         guard let opponentID else { return }
         lan.send(message, to: opponentID)
     }
@@ -181,6 +181,8 @@ extension AppState {
             if localGameRunning, number == movesPlayed { localSession?.drawOffer = .byThem }
         case .drawAnswer(_, let accepted):
             drawAnswered(accepted)
+        case .giveTime(_, let seconds):
+            receivedTime(seconds)
         case .resign:
             if let match { finishMatch(winnerWhite: match.youPlayWhite, how: "resignation") }
         case .abort:

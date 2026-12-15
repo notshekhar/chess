@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The match card's buttons. While the game runs: answering a draw offered
-/// to you, or Abort, Offer draw, Claim win and Resign as they apply. After:
+/// to you, or Abort, Offer draw, Claim win, give them time and Resign as
+/// they apply. After:
 /// Review, Rematch, and back to picking a bot or a person.
 struct MatchActions: View {
     @Environment(AppState.self) private var state
@@ -49,6 +50,7 @@ struct MatchActions: View {
                         .disabled(state.localSession?.drawOffer != nil || state.localSession?.present != true)
                         .help("Offer a draw; a move from them declines it")
                 }
+                if match.clock.isTimed, state.localSession?.split != true { GiveTimeButton() }
             }
             Spacer(minLength: 0)
             if match.bot != nil || state.localSession?.split != true { ResignButton() }

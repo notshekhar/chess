@@ -71,7 +71,8 @@ From a checkout: `./scripts/build-app.sh` → `build/app.noindex/Chess.app`.
   colour, then **Challenge**: they get **Accept** / **Decline** for 60 s, and
   the menu bar knight shows **VS**. Where a network hides people from each
   other, type their IP under **Connect by address**. In the game there's no
-  engine, eval bar or review, just **Offer draw**, **Resign** (asks once
+  engine, eval bar or review, just **Offer draw**, **+ Time** (give them 1,
+  2 or 5 more minutes; added on both apps at once), **Resign** (asks once
   more) and **Abort** before both have moved; the dot by their name says
   whether they're connected. The game is saved the moment it's accepted and
   after every move, and each side's app checks every move with the Go rules.
